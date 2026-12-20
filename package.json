@@ -21,7 +21,8 @@
   ],
   "devDependencies": {
     "electron": "^35.0.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "rcedit": "^4.0.1"
   },
   "build": {
     "appId": "com.alahorlab.digoplay",
@@ -64,7 +65,8 @@
         "owner": "AlahorDev",
         "repo": "DigoPLAY"
       }
-    ]
+    ],
+    "afterPack": "build-scripts/setIcon.js"
   },
   "allowScripts": {
     "electron@35.7.5": true
