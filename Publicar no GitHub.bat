@@ -1,5 +1,5 @@
 @echo off
-setlocal EnableDelayedExpansion
+setlocal
 chcp 65001 >nul
 cd /d "%~dp0"
 
@@ -8,98 +8,71 @@ echo    DigoPLAY - Publicar no GitHub + Release
 echo ============================================
 echo.
 
-where git >nul 2>&1
-if errorlevel 1 (
-    echo [ERRO] Git nao encontrado neste computador!
-    echo Baixe e instale em: https://git-scm.com/download/win
-    echo.
-    pause
-    exit /b 1
-)
+where git >nul 2>&1 || (echo [ERRO] Git nao encontrado. Instale em https://git-scm.com/download/win & goto :fim)
+where node >nul 2>&1 || (echo [ERRO] Node.js nao encontrado. Instale em https://nodejs.org & goto :fim)
 
 if not exist ".git" (
-    echo Inicializando repositorio Git...
     git init
     git branch -M main
-    echo.
 )
 
 git remote get-url origin >nul 2>&1
-if errorlevel 1 (
-    echo Nenhum repositorio remoto configurado ainda.
-    set "REPO_URL="
-    set /p "REPO_URL=Cole a URL do repositorio GitHub: "
-    if "!REPO_URL!"=="" (
-        echo [CANCELADO] Nenhuma URL informada.
-        pause
-        exit /b 1
-    )
-    git remote add origin "!REPO_URL!"
-    echo Repositorio remoto configurado: !REPO_URL!
-    echo.
-)
+if errorlevel 1 git remote add origin https://github.com/AlahorDev/DigoPLAY.git
 
-echo Arquivos pendentes:
+rem ---------- 1. Commit das alteracoes ----------
+echo Arquivos alterados:
 git status -s
 echo.
-
 set "COMMIT_MSG="
-set /p "COMMIT_MSG=Digite a mensagem do commit ou aperte Enter: "
-if "!COMMIT_MSG!"=="" set "COMMIT_MSG=Atualizacao DigoPLAY"
+set /p "COMMIT_MSG=Mensagem do commit (Enter = Atualizacao DigoPLAY): "
+if "%COMMIT_MSG%"=="" set "COMMIT_MSG=Atualizacao DigoPLAY"
 
-git add .
+git add -A
 git diff --cached --quiet
-if errorlevel 1 (
-    git commit -m "!COMMIT_MSG!"
-) else (
-    echo Nenhuma alteracao nova para commitar. Enviando commits existentes...
-)
+if errorlevel 1 git commit -m "%COMMIT_MSG%"
 
-echo.
-echo Enviando codigo para o GitHub...
-git push -u origin main
-
-if errorlevel 1 (
-    echo.
-    echo Sincronizando commit inicial do GitHub...
-    git pull origin main --allow-unrelated-histories -X ours --no-edit
-    git push -u origin main
-)
-
-if errorlevel 1 (
-    echo.
-    echo [AVISO] O push falhou. Verifique o login do GitHub na janela acima.
-    echo.
-    pause
-    exit /b 1
-)
-
-echo.
-echo [OK] Codigo enviado para o GitHub com sucesso!
-echo.
-
+rem ---------- 2. Nova versao (opcional) ----------
 for /f "delims=" %%v in ('node -p "require('./package.json').version"') do set "APP_VER=%%v"
+echo.
+echo Versao atual: v%APP_VER%
 set "MAKE_RELEASE="
-set /p "MAKE_RELEASE=Gerar Release automatica com instalador .exe agora? S ou N: "
+set /p "MAKE_RELEASE=Lancar nova versao com instalador .exe? (S/N): "
+if /i not "%MAKE_RELEASE%"=="S" goto :enviar
 
-if /i "!MAKE_RELEASE!"=="S" (
-    set "TAG_NAME="
-    set /p "TAG_NAME=Tag da versao ou Enter para v!APP_VER!: "
-    if "!TAG_NAME!"=="" set "TAG_NAME=v!APP_VER!"
+set "NEW_VER="
+set /p "NEW_VER=Nova versao (ex: 1.0.1) ou Enter para subir automatico: "
+if "%NEW_VER%"=="" set "NEW_VER=patch"
 
-    echo.
-    echo Enviando tag !TAG_NAME!...
-    git tag -f "!TAG_NAME!"
-    git push -f origin "!TAG_NAME!"
+call npm version %NEW_VER% --no-git-tag-version >nul
+if errorlevel 1 (echo [ERRO] Versao invalida: %NEW_VER% & goto :fim)
+for /f "delims=" %%v in ('node -p "require('./package.json').version"') do set "APP_VER=%%v"
 
-    if errorlevel 1 (
-        echo [AVISO] Nao foi possivel enviar a tag !TAG_NAME!.
-    ) else (
-        echo.
-        echo [SUCESSO] Tag !TAG_NAME! enviada!
-        echo O GitHub Actions vai gerar o instalador .exe automaticamente na aba Actions/Releases.
-    )
-)
+git add package.json package-lock.json
+git commit -m "Versao v%APP_VER%"
+git tag "v%APP_VER%"
+if errorlevel 1 (echo [ERRO] A tag v%APP_VER% ja existe. Escolha outra versao. & goto :fim)
+set "TAG_NAME=v%APP_VER%"
 
+rem ---------- 3. Enviar ----------
+:enviar
+echo.
+echo Enviando para o GitHub...
+git pull --no-rebase --no-edit origin main
+git push -u origin main
+if errorlevel 1 (echo [ERRO] Falha ao enviar. Verifique o login do GitHub. & goto :fim)
+
+if not defined TAG_NAME goto :ok
+git push origin "%TAG_NAME%"
+if errorlevel 1 (echo [ERRO] Falha ao enviar a tag %TAG_NAME%. & goto :fim)
+echo.
+echo [OK] Versao %TAG_NAME% enviada. O GitHub Actions vai gerar o instalador
+echo      em alguns minutos: https://github.com/AlahorDev/DigoPLAY/releases
+echo      Quem ja tem o app instalado recebe a atualizacao automaticamente.
+
+:ok
+echo.
+echo [OK] Codigo enviado para o GitHub.
+
+:fim
 echo.
 pause

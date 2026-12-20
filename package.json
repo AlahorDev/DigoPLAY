@@ -8,7 +8,7 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win",
+    "dist": "electron-builder --win --publish never",
     "dist:dir": "electron-builder --win --dir"
   },
   "keywords": [
@@ -55,10 +55,21 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "DigoPLAY"
-    }
+      "shortcutName": "DigoPLAY",
+      "artifactName": "DigoPLAY-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "AlahorDev",
+        "repo": "DigoPLAY"
+      }
+    ]
   },
   "allowScripts": {
     "electron@35.7.5": true
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

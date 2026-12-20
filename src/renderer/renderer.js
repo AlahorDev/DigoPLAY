@@ -758,7 +758,7 @@
       if (res && res.status === 'available' && res.releaseUrl) {
         pendingReleaseUrl = res.releaseUrl;
         feedbackEl.classList.add('clickable');
-        showFeedback(`Nova versão v${res.latestVersion} disponível! Clique aqui para baixar.`, 12000);
+        showFeedback(`Nova versão v${res.latestVersion} disponível! Baixando automaticamente...`, 12000);
       } else {
         showFeedback((res && res.message) || 'Não foi possível verificar atualizações.', 4500);
       }

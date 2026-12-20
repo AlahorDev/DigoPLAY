@@ -4,6 +4,7 @@ const fs = require('fs');
 const https = require('https');
 const path = require('path');
 const { app, Tray, Menu, ipcMain, nativeImage, dialog, shell } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const pkg = require('../../package.json');
 const { startStaticServer, AUDIO_MIME_TYPES } = require('./staticServer');
 const { loadState, saveState } = require('./store');
@@ -42,7 +43,44 @@ function compareSemver(a, b) {
   return 0;
 }
 
+// Automatic updates: downloads new GitHub releases in the background and
+// offers to restart and install when ready (installed app only).
+let autoUpdateReady = false;
+
+function setupAutoUpdater() {
+  if (!app.isPackaged) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on('update-downloaded', async (info) => {
+    if (autoUpdateReady) return;
+    autoUpdateReady = true;
+    const { response } = await dialog.showMessageBox({
+      type: 'info',
+      title: 'DigoPLAY',
+      message: `Nova versão v${info.version} baixada.`,
+      detail: 'Reiniciar agora para instalar? Se escolher "Depois", ela será instalada ao sair do app.',
+      buttons: ['Reiniciar agora', 'Depois'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response === 0) {
+      isQuitting = true;
+      autoUpdater.quitAndInstall();
+    }
+  });
+
+  autoUpdater.on('error', () => {});
+
+  const runCheck = () => autoUpdater.checkForUpdates().catch(() => {});
+  setTimeout(runCheck, 10000);
+  setInterval(runCheck, 4 * 60 * 60 * 1000);
+}
+
 function checkForUpdates() {
+  if (app.isPackaged) {
+    autoUpdater.checkForUpdates().catch(() => {});
+  }
   const currentVersion = app.getVersion() || pkg.version || '1.0.0';
   const repo = typeof pkg.githubRepo === 'string' && /^[\w.-]+\/[\w.-]+$/.test(pkg.githubRepo)
     ? pkg.githubRepo
@@ -361,6 +399,7 @@ app.whenReady().then(async () => {
 
   registerIpcHandlers();
   createTray();
+  setupAutoUpdater();
 
   playerWindow = createPlayerWindow(started.url);
 
