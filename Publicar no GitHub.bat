@@ -36,7 +36,8 @@ for /f "delims=" %%v in ('node -p "require('./package.json').version"') do set "
 echo.
 echo Versao atual: v%APP_VER%
 set "MAKE_RELEASE="
-set /p "MAKE_RELEASE=Lancar nova versao com instalador .exe? (S/N): "
+set /p "MAKE_RELEASE=Lancar nova versao com instalador .exe? (S/N, Enter = S): "
+if "%MAKE_RELEASE%"=="" set "MAKE_RELEASE=S"
 if /i not "%MAKE_RELEASE%"=="S" goto :enviar
 
 set "NEW_VER="
