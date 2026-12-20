@@ -27,8 +27,6 @@ if not exist ".git" (
 git remote get-url origin >nul 2>&1
 if errorlevel 1 (
     echo Nenhum repositorio remoto configurado ainda.
-    echo Exemplo: https://github.com/SEU_USUARIO/DigoPLAY.git
-    echo.
     set "REPO_URL="
     set /p "REPO_URL=Cole a URL do repositorio GitHub: "
     if "!REPO_URL!"=="" (
@@ -41,12 +39,12 @@ if errorlevel 1 (
     echo.
 )
 
-echo Arquivos que serao enviados (node_modules, dist e .agents sao ignorados):
+echo Arquivos pendentes:
 git status -s
 echo.
 
 set "COMMIT_MSG="
-set /p "COMMIT_MSG=Digite a mensagem do commit (Enter para 'Atualizacao DigoPLAY'): "
+set /p "COMMIT_MSG=Digite a mensagem do commit ou aperte Enter: "
 if "!COMMIT_MSG!"=="" set "COMMIT_MSG=Atualizacao DigoPLAY"
 
 git add .
@@ -54,43 +52,43 @@ git diff --cached --quiet
 if errorlevel 1 (
     git commit -m "!COMMIT_MSG!"
 ) else (
-    echo Nenhuma alteracao nova para commitar. Tentando enviar commits pendentes...
+    echo Nenhuma alteracao nova para commitar. Enviando commits existentes...
 )
 
 echo.
-echo Enviando codigo para o GitHub (branch main)...
+echo Enviando codigo para o GitHub...
 git push -u origin main
 
 if errorlevel 1 (
     echo.
-    echo Sincronizando commit inicial do GitHub (ex. LICENSE)...
+    echo Sincronizando commit inicial do GitHub...
     git pull origin main --allow-unrelated-histories -X ours --no-edit
     git push -u origin main
 )
 
 if errorlevel 1 (
     echo.
-    echo [AVISO] O push falhou. Verifique se fez login no GitHub ou se a URL do repositorio esta correta.
+    echo [AVISO] O push falhou. Verifique o login do GitHub na janela acima.
     echo.
     pause
     exit /b 1
 )
 
 echo.
-echo [OK] Codigo enviado para o GitHub!
+echo [OK] Codigo enviado para o GitHub com sucesso!
 echo.
 
 for /f "delims=" %%v in ('node -p "require('./package.json').version"') do set "APP_VER=%%v"
 set "MAKE_RELEASE="
-set /p "MAKE_RELEASE=Deseja gerar uma Release automatica com instalador .exe no GitHub agora? (S/N): "
+set /p "MAKE_RELEASE=Gerar Release automatica com instalador .exe agora? S ou N: "
 
 if /i "!MAKE_RELEASE!"=="S" (
     set "TAG_NAME="
-    set /p "TAG_NAME=Digite a tag da versao (Enter para v!APP_VER!): "
+    set /p "TAG_NAME=Tag da versao ou Enter para v!APP_VER!: "
     if "!TAG_NAME!"=="" set "TAG_NAME=v!APP_VER!"
 
     echo.
-    echo Criando e enviando tag !TAG_NAME!...
+    echo Enviando tag !TAG_NAME!...
     git tag -f "!TAG_NAME!"
     git push -f origin "!TAG_NAME!"
 
@@ -99,8 +97,7 @@ if /i "!MAKE_RELEASE!"=="S" (
     ) else (
         echo.
         echo [SUCESSO] Tag !TAG_NAME! enviada!
-        echo O GitHub Actions vai compilar o instalador .exe na nuvem e publicar em Releases automaticamente.
-        echo Acompanhe na aba "Actions" do seu repositorio no GitHub.
+        echo O GitHub Actions vai gerar o instalador .exe automaticamente na aba Actions/Releases.
     )
 )
 
