@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .agents/
+DigoPLAY/
 *.log
 .DS_Store
 Thumbs.db
