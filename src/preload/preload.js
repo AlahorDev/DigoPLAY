@@ -1,0 +1,30 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('miniPlayerAPI', {
+  loadState: () => ipcRenderer.invoke('state:load'),
+  saveState: (state) => ipcRenderer.invoke('state:save', state),
+  openSearch: (query) => ipcRenderer.invoke('search:open', query),
+  pickLocalFolder: () => ipcRenderer.invoke('music:pickFolder'),
+  loadSavedLocalFolder: () => ipcRenderer.invoke('music:loadSavedFolder'),
+  checkUpdates: () => ipcRenderer.invoke('app:checkUpdates'),
+  openReleaseUrl: (url) => ipcRenderer.invoke('app:openReleaseUrl', url),
+  hideWindow: () => ipcRenderer.send('window:hide'),
+  setPinned: (pinned) => ipcRenderer.send('window:setPinned', Boolean(pinned)),
+  reportStatus: (status) => ipcRenderer.send('player:status', status),
+
+  onMediaSelected: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('media:selected', listener);
+    return () => ipcRenderer.removeListener('media:selected', listener);
+  },
+
+  onPlayerCommand: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, command) => callback(command);
+    ipcRenderer.on('player:command', listener);
+    return () => ipcRenderer.removeListener('player:command', listener);
+  },
+});

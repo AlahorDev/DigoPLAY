@@ -1,0 +1,401 @@
+'use strict';
+
+const fs = require('fs');
+const https = require('https');
+const path = require('path');
+const { app, Tray, Menu, ipcMain, nativeImage, dialog, shell } = require('electron');
+const pkg = require('../../package.json');
+const { startStaticServer, AUDIO_MIME_TYPES } = require('./staticServer');
+const { loadState, saveState } = require('./store');
+const {
+  createPlayerWindow,
+  positionWindowNearTray,
+  openSearchWindow,
+  isSearchWindowOpen,
+} = require('./windows');
+
+// Allow smooth playback transitions & tray play/pause even while window is hidden
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+// Single-instance lock so launching the app twice focuses the existing tray player
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+}
+
+let tray = null;
+let playerWindow = null;
+let staticServer = null;
+let setLocalTracksFn = null;
+let isQuitting = false;
+let isWindowPinned = false;
+let isDialogOpen = false;
+let lastBlurTime = 0;
+
+function compareSemver(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) > (pb[i] || 0)) return 1;
+    if ((pa[i] || 0) < (pb[i] || 0)) return -1;
+  }
+  return 0;
+}
+
+function checkForUpdates() {
+  const currentVersion = app.getVersion() || pkg.version || '1.0.0';
+  const repo = typeof pkg.githubRepo === 'string' && /^[\w.-]+\/[\w.-]+$/.test(pkg.githubRepo)
+    ? pkg.githubRepo
+    : null;
+
+  if (!repo) {
+    return Promise.resolve({
+      status: 'error',
+      currentVersion,
+      message: 'Repositório do GitHub não configurado no package.json.',
+    });
+  }
+
+  return new Promise((resolve) => {
+    const req = https.get(
+      {
+        hostname: 'api.github.com',
+        path: `/repos/${repo}/releases/latest`,
+        headers: {
+          'User-Agent': `DigoPLAY/${currentVersion}`,
+          Accept: 'application/vnd.github+json',
+        },
+        timeout: 8000,
+      },
+      (res) => {
+        let body = '';
+        res.on('data', (chunk) => {
+          if (body.length < 200000) body += chunk;
+        });
+        res.on('end', () => {
+          if (res.statusCode === 404) {
+            resolve({
+              status: 'none',
+              currentVersion,
+              message: `Nenhuma release publicada ainda (v${currentVersion}).`,
+            });
+            return;
+          }
+          if (res.statusCode !== 200) {
+            resolve({
+              status: 'error',
+              currentVersion,
+              message: `Não foi possível verificar agora (HTTP ${res.statusCode}).`,
+            });
+            return;
+          }
+          try {
+            const data = JSON.parse(body);
+            const latestTag = String(data.tag_name || '').trim();
+            const latestVersion = latestTag.replace(/^v/i, '');
+            const releaseUrl = typeof data.html_url === 'string' && /^https:\/\/github\.com\//i.test(data.html_url)
+              ? data.html_url
+              : `https://github.com/${repo}/releases`;
+
+            if (latestVersion && compareSemver(latestVersion, currentVersion) > 0) {
+              resolve({
+                status: 'available',
+                currentVersion,
+                latestVersion,
+                releaseUrl,
+                message: `Nova versão v${latestVersion} disponível!`,
+              });
+            } else {
+              resolve({
+                status: 'up-to-date',
+                currentVersion,
+                latestVersion: latestVersion || currentVersion,
+                releaseUrl,
+                message: `Você já está na versão mais recente (v${currentVersion}).`,
+              });
+            }
+          } catch {
+            resolve({
+              status: 'error',
+              currentVersion,
+              message: 'Resposta inválida ao verificar atualizações.',
+            });
+          }
+        });
+      }
+    );
+
+    req.on('timeout', () => {
+      req.destroy();
+      resolve({
+        status: 'error',
+        currentVersion,
+        message: 'Tempo esgotado ao verificar atualizações.',
+      });
+    });
+
+    req.on('error', () => {
+      resolve({
+        status: 'error',
+        currentVersion,
+        message: 'Sem conexão para verificar atualizações.',
+      });
+    });
+  });
+}
+
+function scanAudioFolder(folderPath) {
+  if (!folderPath || typeof folderPath !== 'string') return null;
+  try {
+    const stat = fs.statSync(folderPath);
+    if (!stat.isDirectory()) return null;
+    const entries = fs.readdirSync(folderPath, { withFileTypes: true });
+    const audioFiles = entries
+      .filter((e) => e.isFile() && Boolean(AUDIO_MIME_TYPES[path.extname(e.name).toLowerCase()]))
+      .map((e) => path.join(folderPath, e.name))
+      .sort((a, b) => path.basename(a).localeCompare(path.basename(b), undefined, { numeric: true, sensitivity: 'base' }));
+
+    const tracks = setLocalTracksFn ? setLocalTracksFn(audioFiles) : [];
+    return {
+      folderPath,
+      folderName: path.basename(folderPath) || folderPath,
+      tracks,
+    };
+  } catch {
+    return null;
+  }
+}
+
+let playerStatus = {
+  title: 'Nenhuma música tocando',
+  isPlaying: false,
+};
+
+function showPlayerWindow() {
+  if (!playerWindow || playerWindow.isDestroyed() || !tray) return;
+  positionWindowNearTray(playerWindow, tray);
+  playerWindow.show();
+  playerWindow.focus();
+}
+
+function hidePlayerWindow() {
+  if (!playerWindow || playerWindow.isDestroyed()) return;
+  if (playerWindow.isVisible()) {
+    playerWindow.hide();
+  }
+}
+
+function togglePlayerWindow() {
+  if (!playerWindow || playerWindow.isDestroyed()) return;
+
+  // On Windows, clicking the tray icon blurs the popup window milliseconds
+  // before the tray 'click' event fires. Ignore re-open right after blur.
+  if (Date.now() - lastBlurTime < 220) {
+    return;
+  }
+
+  if (playerWindow.isVisible()) {
+    hidePlayerWindow();
+  } else {
+    showPlayerWindow();
+  }
+}
+
+function sendControlCommand(command) {
+  if (playerWindow && !playerWindow.isDestroyed()) {
+    playerWindow.webContents.send('player:command', command);
+  }
+}
+
+function updateTrayUI() {
+  if (!tray) return;
+
+  const tooltipTitle = playerStatus.title
+    ? `DigoPLAY — ${playerStatus.title}`
+    : 'DigoPLAY';
+  tray.setToolTip(tooltipTitle.slice(0, 127));
+
+  const contextMenu = Menu.buildFromTemplate([
+    {
+      label: 'Abrir',
+      click: () => showPlayerWindow(),
+    },
+    {
+      label: playerStatus.isPlaying ? 'Pausar (Play / Pausa)' : 'Play / Pausa',
+      click: () => sendControlCommand('togglePlay'),
+    },
+    {
+      label: 'Próxima',
+      click: () => sendControlCommand('next'),
+    },
+    { type: 'separator' },
+    {
+      label: 'Verificar atualizações',
+      click: async () => {
+        showPlayerWindow();
+        if (playerWindow && !playerWindow.isDestroyed()) {
+          playerWindow.webContents.send('player:command', 'checkUpdates');
+        }
+      },
+    },
+    { type: 'separator' },
+    {
+      label: 'Sair',
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      },
+    },
+  ]);
+
+  tray.setContextMenu(contextMenu);
+}
+
+function createTray() {
+  const iconPath = path.join(__dirname, '../../assets/tray-icon.png');
+  const icon = nativeImage.createFromPath(iconPath);
+  tray = new Tray(icon);
+  tray.setToolTip('DigoPLAY');
+
+  tray.on('click', () => {
+    togglePlayerWindow();
+  });
+
+  updateTrayUI();
+}
+
+function registerIpcHandlers() {
+  ipcMain.handle('state:load', () => {
+    return loadState();
+  });
+
+  ipcMain.handle('state:save', (_event, rawState) => {
+    return saveState(rawState);
+  });
+
+  ipcMain.handle('search:open', (_event, rawQuery) => {
+    const query = typeof rawQuery === 'string' ? rawQuery.trim().slice(0, 200) : '';
+    openSearchWindow(query, (parsedMedia) => {
+      if (playerWindow && !playerWindow.isDestroyed()) {
+        playerWindow.webContents.send('media:selected', parsedMedia);
+        showPlayerWindow();
+      }
+    });
+    return true;
+  });
+
+  ipcMain.handle('music:pickFolder', async () => {
+    if (!playerWindow || playerWindow.isDestroyed()) return { canceled: true };
+    isDialogOpen = true;
+    try {
+      const result = await dialog.showOpenDialog(playerWindow, {
+        title: 'Selecionar pasta de músicas — DigoPLAY',
+        properties: ['openDirectory'],
+      });
+      if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+        return { canceled: true };
+      }
+      const scanned = scanAudioFolder(result.filePaths[0]);
+      if (!scanned) return { canceled: false, error: 'Não foi possível ler a pasta selecionada.' };
+      return { canceled: false, ...scanned };
+    } finally {
+      isDialogOpen = false;
+      if (playerWindow && !playerWindow.isDestroyed()) {
+        showPlayerWindow();
+      }
+    }
+  });
+
+  ipcMain.handle('music:loadSavedFolder', () => {
+    const saved = loadState();
+    if (!saved.localFolder) return null;
+    return scanAudioFolder(saved.localFolder);
+  });
+
+  ipcMain.handle('app:checkUpdates', async () => {
+    return checkForUpdates();
+  });
+
+  ipcMain.handle('app:openReleaseUrl', (_event, url) => {
+    if (typeof url === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(\/.*)?$/i.test(url)) {
+      shell.openExternal(url);
+      return true;
+    }
+    return false;
+  });
+
+  ipcMain.on('window:hide', () => {
+    hidePlayerWindow();
+  });
+
+  ipcMain.on('window:setPinned', (_event, pinned) => {
+    isWindowPinned = Boolean(pinned);
+    if (playerWindow && !playerWindow.isDestroyed()) {
+      playerWindow.setAlwaysOnTop(true, isWindowPinned ? 'floating' : 'normal');
+    }
+  });
+
+  ipcMain.on('player:status', (_event, rawStatus) => {
+    if (!rawStatus || typeof rawStatus !== 'object') return;
+    const title = typeof rawStatus.title === 'string'
+      ? rawStatus.title.trim().slice(0, 120)
+      : 'Nenhuma música tocando';
+    const isPlaying = Boolean(rawStatus.isPlaying);
+
+    if (playerStatus.title !== title || playerStatus.isPlaying !== isPlaying) {
+      playerStatus = { title, isPlaying };
+      updateTrayUI();
+    }
+  });
+}
+
+app.on('second-instance', () => {
+  showPlayerWindow();
+});
+
+app.whenReady().then(async () => {
+  const rendererDir = path.join(__dirname, '../renderer');
+  const started = await startStaticServer(rendererDir);
+  staticServer = started.server;
+  setLocalTracksFn = started.setLocalTracks;
+
+  registerIpcHandlers();
+  createTray();
+
+  playerWindow = createPlayerWindow(started.url);
+
+  // Hide popup when user clicks outside, unless locked/pinned on screen or file dialog is open
+  playerWindow.on('blur', () => {
+    // Keep track of blur time to avoid flicker when toggling via tray click
+    lastBlurTime = Date.now();
+    if (isWindowPinned || isDialogOpen) return;
+    if (!isSearchWindowOpen()) {
+      hidePlayerWindow();
+    } else {
+      hidePlayerWindow();
+    }
+  });
+
+  // Intercept close so the window hides to the tray unless user chose "Sair"
+  playerWindow.on('close', (event) => {
+    if (!isQuitting) {
+      event.preventDefault();
+      hidePlayerWindow();
+    }
+  });
+});
+
+// Keep the app alive in the system tray when windows are hidden/closed
+app.on('window-all-closed', (event) => {
+  if (!isQuitting) {
+    event.preventDefault();
+  }
+});
+
+app.on('before-quit', () => {
+  isQuitting = true;
+  if (staticServer) {
+    staticServer.close();
+    staticServer = null;
+  }
+});

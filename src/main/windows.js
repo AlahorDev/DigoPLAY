@@ -1,0 +1,218 @@
+'use strict';
+
+const path = require('path');
+const { BrowserWindow, screen, shell } = require('electron');
+const { parseYouTubeUrl } = require('./youtubeUrl');
+
+const PLAYER_WIDTH = 360;
+const PLAYER_HEIGHT = 472;
+const MARGIN = 10;
+
+let searchWindow = null;
+
+/**
+ * Creates the frameless, always-on-top Mini Player window.
+ * Starts hidden (lives in the system tray) and disables backgroundThrottling
+ * so the official YouTube IFrame Player continues playing when hidden.
+ *
+ * @param {string} serverUrl
+ * @returns {BrowserWindow}
+ */
+function createPlayerWindow(serverUrl) {
+  const win = new BrowserWindow({
+    width: PLAYER_WIDTH,
+    height: PLAYER_HEIGHT,
+    show: false,
+    frame: false,
+    transparent: false,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    hasShadow: true,
+    backgroundColor: '#0f1117',
+    icon: path.join(__dirname, '../../assets/icon.png'),
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+      preload: path.join(__dirname, '../preload/preload.js'),
+    },
+  });
+
+  // Prevent top-level navigation away from the local renderer origin
+  win.webContents.on('will-navigate', (event, targetUrl) => {
+    if (!targetUrl.startsWith(serverUrl)) {
+      event.preventDefault();
+      if (/^https?:\/\//i.test(targetUrl)) {
+        shell.openExternal(targetUrl);
+      }
+    }
+  });
+
+  // Open links clicked inside the official YouTube embed (e.g. "Watch on YouTube") externally
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) {
+      shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+
+  win.loadURL(`${serverUrl}/index.html`);
+  return win;
+}
+
+/**
+ * Positions the floating Mini Player window near the Windows system tray icon,
+ * clamped neatly inside the nearest display's work area.
+ *
+ * @param {BrowserWindow} win
+ * @param {import('electron').Tray} tray
+ */
+function positionWindowNearTray(win, tray) {
+  const trayBounds = tray.getBounds();
+  const display = screen.getDisplayNearestPoint({
+    x: trayBounds.x || 0,
+    y: trayBounds.y || 0,
+  });
+  const { x: waX, y: waY, width: waW, height: waH } = display.workArea;
+  const [winW, winH] = win.getSize();
+
+  let x;
+  let y;
+
+  if (trayBounds.width > 0 && trayBounds.height > 0) {
+    // Center horizontally over the tray icon
+    x = Math.round(trayBounds.x + trayBounds.width / 2 - winW / 2);
+
+    // Determine whether taskbar is at bottom, top, left, or right
+    const isBottomTaskbar = trayBounds.y >= waY + waH - 4;
+    const isTopTaskbar = trayBounds.y + trayBounds.height <= waY + 4;
+
+    if (isBottomTaskbar) {
+      y = waY + waH - winH - MARGIN;
+    } else if (isTopTaskbar) {
+      y = waY + MARGIN;
+    } else {
+      // Side taskbar
+      y = Math.round(trayBounds.y + trayBounds.height / 2 - winH / 2);
+    }
+  } else {
+    // Fallback to bottom-right corner of workArea
+    x = waX + waW - winW - MARGIN;
+    y = waY + waH - winH - MARGIN;
+  }
+
+  // Clamp inside workArea
+  x = Math.max(waX + MARGIN, Math.min(x, waX + waW - winW - MARGIN));
+  y = Math.max(waY + MARGIN, Math.min(y, waY + waH - winH - MARGIN));
+
+  win.setPosition(x, y, false);
+}
+
+/**
+ * Opens a secondary sandboxed window displaying the official YouTube search page.
+ * No preload or IPC privileges are given to the remote YouTube page.
+ * When the user clicks a video or playlist, the chosen URL is captured and sent
+ * to the Mini Player, and the search window closes immediately.
+ *
+ * @param {string} query
+ * @param {(parsed: { type: 'video', videoId: string } | { type: 'playlist', playlistId: string, videoId: string | null }) => void} onMediaSelected
+ */
+function openSearchWindow(query, onMediaSelected) {
+  const cleanQuery = typeof query === 'string' ? query.trim().slice(0, 200) : '';
+  const targetUrl = cleanQuery
+    ? `https://www.youtube.com/results?search_query=${encodeURIComponent(cleanQuery)}`
+    : 'https://www.youtube.com';
+
+  if (searchWindow && !searchWindow.isDestroyed()) {
+    searchWindow.loadURL(targetUrl);
+    searchWindow.show();
+    searchWindow.focus();
+    return searchWindow;
+  }
+
+  let handledSelection = false;
+
+  searchWindow = new BrowserWindow({
+    width: 960,
+    height: 680,
+    minWidth: 640,
+    minHeight: 480,
+    title: 'Buscar no YouTube — DigoPLAY',
+    autoHideMenuBar: true,
+    backgroundColor: '#0f0f0f',
+    icon: path.join(__dirname, '../../assets/icon.png'),
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  const handleCandidateUrl = (url, eventToPrevent) => {
+    if (handledSelection) return;
+    const parsed = parseYouTubeUrl(url);
+    if (parsed) {
+      handledSelection = true;
+      if (eventToPrevent) {
+        eventToPrevent.preventDefault();
+      }
+      if (searchWindow && !searchWindow.isDestroyed()) {
+        // Close immediately so audio does not start in the search window
+        searchWindow.close();
+      }
+      setTimeout(() => {
+        onMediaSelected(parsed);
+      }, 60);
+    }
+  };
+
+  searchWindow.webContents.on('will-navigate', (event, url) => {
+    handleCandidateUrl(url, event);
+  });
+
+  searchWindow.webContents.on('did-navigate', (_event, url) => {
+    handleCandidateUrl(url, null);
+  });
+
+  // YouTube is an SPA: clicking a search result triggers in-page navigation
+  searchWindow.webContents.on('did-navigate-in-page', (_event, url) => {
+    handleCandidateUrl(url, null);
+  });
+
+  searchWindow.webContents.setWindowOpenHandler(({ url }) => {
+    const parsed = parseYouTubeUrl(url);
+    if (parsed) {
+      handleCandidateUrl(url, null);
+      return { action: 'deny' };
+    }
+    if (/^https?:\/\/(www\.)?youtube\.com/i.test(url)) {
+      if (searchWindow && !searchWindow.isDestroyed()) {
+        searchWindow.loadURL(url);
+      }
+    }
+    return { action: 'deny' };
+  });
+
+  searchWindow.on('closed', () => {
+    searchWindow = null;
+  });
+
+  searchWindow.loadURL(targetUrl);
+  return searchWindow;
+}
+
+function isSearchWindowOpen() {
+  return Boolean(searchWindow && !searchWindow.isDestroyed());
+}
+
+module.exports = {
+  createPlayerWindow,
+  positionWindowNearTray,
+  openSearchWindow,
+  isSearchWindowOpen,
+};

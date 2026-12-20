@@ -1,0 +1,64 @@
+{
+  "name": "digoplay",
+  "version": "1.0.0",
+  "description": "DigoPLAY — mini player de música na bandeja do Windows usando apenas o YouTube IFrame Player oficial.",
+  "author": "Alahor Lab",
+  "githubRepo": "AlahorDev/DigoPLAY",
+  "main": "src/main/main.js",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win",
+    "dist:dir": "electron-builder --win --dir"
+  },
+  "keywords": [
+    "electron",
+    "youtube",
+    "mini-player",
+    "system-tray",
+    "music",
+    "windows"
+  ],
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.alahorlab.digoplay",
+    "productName": "DigoPLAY",
+    "copyright": "Copyright © 2026 Alahor Lab",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json",
+      "LICENSE"
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "DigoPLAY"
+    }
+  },
+  "allowScripts": {
+    "electron@35.7.5": true
+  }
+}
