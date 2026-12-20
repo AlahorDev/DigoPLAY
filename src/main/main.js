@@ -43,44 +43,108 @@ function compareSemver(a, b) {
   return 0;
 }
 
-// Automatic updates: downloads new GitHub releases in the background and
-// offers to restart and install when ready (installed app only).
-let autoUpdateReady = false;
+// Automatic updates (installed app only): when a new GitHub release exists,
+// ask "Atualizar agora?"; on yes, download inside the app and reinstall.
+let updatePromptOpen = false;
+let updateDownloading = false;
+let declinedVersion = null;
 
-function setupAutoUpdater() {
-  if (!app.isPackaged) return;
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
+function sendUpdateStatus(message) {
+  if (playerWindow && !playerWindow.isDestroyed()) {
+    playerWindow.webContents.send('update:status', message);
+  }
+}
 
-  autoUpdater.on('update-downloaded', async (info) => {
-    if (autoUpdateReady) return;
-    autoUpdateReady = true;
+async function promptForUpdate(version, fromUserClick) {
+  if (updatePromptOpen || updateDownloading) return;
+  if (!fromUserClick && declinedVersion === version) return;
+  updatePromptOpen = true;
+  isDialogOpen = true;
+  try {
     const { response } = await dialog.showMessageBox({
-      type: 'info',
+      type: 'question',
       title: 'DigoPLAY',
-      message: `Nova versão v${info.version} baixada.`,
-      detail: 'Reiniciar agora para instalar? Se escolher "Depois", ela será instalada ao sair do app.',
-      buttons: ['Reiniciar agora', 'Depois'],
+      message: `Nova versão v${version} disponível!`,
+      detail: 'Quer atualizar agora? O DigoPLAY vai baixar a atualização e reiniciar sozinho.',
+      buttons: ['Sim, atualizar', 'Não'],
       defaultId: 0,
       cancelId: 1,
     });
-    if (response === 0) {
-      isQuitting = true;
-      autoUpdater.quitAndInstall();
+    if (response !== 0) {
+      declinedVersion = version;
+      sendUpdateStatus('Atualização adiada.');
+      return;
+    }
+    updateDownloading = true;
+    sendUpdateStatus('Baixando atualização... 0%');
+    await autoUpdater.downloadUpdate();
+  } catch {
+    updateDownloading = false;
+    sendUpdateStatus('Erro ao baixar a atualização. Tente novamente.');
+  } finally {
+    updatePromptOpen = false;
+    isDialogOpen = false;
+  }
+}
+
+function setupAutoUpdater() {
+  if (!app.isPackaged) return;
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on('download-progress', (progress) => {
+    sendUpdateStatus(`Baixando atualização... ${Math.round(progress.percent || 0)}%`);
+  });
+
+  autoUpdater.on('update-downloaded', () => {
+    sendUpdateStatus('Instalando atualização...');
+    isQuitting = true;
+    setTimeout(() => autoUpdater.quitAndInstall(true, true), 800);
+  });
+
+  autoUpdater.on('error', () => {
+    if (updateDownloading) {
+      updateDownloading = false;
+      sendUpdateStatus('Erro ao baixar a atualização. Tente novamente.');
     }
   });
 
-  autoUpdater.on('error', () => {});
-
-  const runCheck = () => autoUpdater.checkForUpdates().catch(() => {});
+  // Silent check shortly after start and every 4 hours: asks only if there is a new version
+  const runCheck = async () => {
+    try {
+      const result = await autoUpdater.checkForUpdates();
+      const version = result && result.updateInfo && result.updateInfo.version;
+      if (version && compareSemver(version, app.getVersion()) > 0) {
+        promptForUpdate(version, false);
+      }
+    } catch {
+      // offline or no release yet
+    }
+  };
   setTimeout(runCheck, 10000);
   setInterval(runCheck, 4 * 60 * 60 * 1000);
 }
 
-function checkForUpdates() {
-  if (app.isPackaged) {
-    autoUpdater.checkForUpdates().catch(() => {});
+async function checkForUpdatesInstalled() {
+  const currentVersion = app.getVersion();
+  if (updateDownloading) {
+    return { status: 'downloading', currentVersion, message: 'A atualização já está sendo baixada...' };
   }
+  try {
+    const result = await autoUpdater.checkForUpdates();
+    const version = result && result.updateInfo && result.updateInfo.version;
+    if (version && compareSemver(version, currentVersion) > 0) {
+      promptForUpdate(version, true);
+      return { status: 'available', currentVersion, latestVersion: version, message: `Nova versão v${version} disponível!` };
+    }
+    return { status: 'up-to-date', currentVersion, message: `Você já está na versão mais recente (v${currentVersion}).` };
+  } catch {
+    return { status: 'error', currentVersion, message: 'Não foi possível verificar agora. Confira sua internet.' };
+  }
+}
+
+function checkForUpdates() {
+  if (app.isPackaged) return checkForUpdatesInstalled();
   const currentVersion = app.getVersion() || pkg.version || '1.0.0';
   const repo = typeof pkg.githubRepo === 'string' && /^[\w.-]+\/[\w.-]+$/.test(pkg.githubRepo)
     ? pkg.githubRepo

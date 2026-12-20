@@ -756,9 +756,10 @@
     try {
       const res = await window.miniPlayerAPI.checkUpdates();
       if (res && res.status === 'available' && res.releaseUrl) {
+        // Development build: no installer to update, link to the release page
         pendingReleaseUrl = res.releaseUrl;
         feedbackEl.classList.add('clickable');
-        showFeedback(`Nova versão v${res.latestVersion} disponível! Baixando automaticamente...`, 12000);
+        showFeedback(`Nova versão v${res.latestVersion} disponível! Clique para ver no GitHub.`, 12000);
       } else {
         showFeedback((res && res.message) || 'Não foi possível verificar atualizações.', 4500);
       }
@@ -771,6 +772,12 @@
   }
 
   btnUpdate.addEventListener('click', handleCheckUpdates);
+
+  window.miniPlayerAPI.onUpdateStatus((message) => {
+    pendingReleaseUrl = null;
+    feedbackEl.classList.remove('clickable');
+    showFeedback(message, message.startsWith('Baixando') ? 0 : 5000);
+  });
 
   feedbackEl.addEventListener('click', () => {
     if (pendingReleaseUrl) {

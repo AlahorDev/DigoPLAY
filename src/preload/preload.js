@@ -21,6 +21,13 @@ contextBridge.exposeInMainWorld('miniPlayerAPI', {
     return () => ipcRenderer.removeListener('media:selected', listener);
   },
 
+  onUpdateStatus: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, message) => callback(String(message || ''));
+    ipcRenderer.on('update:status', listener);
+    return () => ipcRenderer.removeListener('update:status', listener);
+  },
+
   onPlayerCommand: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const listener = (_event, command) => callback(command);
