@@ -3,7 +3,7 @@
 const fs = require('fs');
 const https = require('https');
 const path = require('path');
-const { app, Tray, Menu, ipcMain, nativeImage, dialog, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, dialog, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const pkg = require('../../package.json');
 const { startStaticServer, AUDIO_MIME_TYPES } = require('./staticServer');
@@ -65,7 +65,7 @@ async function promptForUpdate(version, fromUserClick) {
       type: 'question',
       title: 'DigoPLAY',
       message: `Nova versão v${version} disponível!`,
-      detail: 'Quer atualizar agora? O DigoPLAY vai baixar a atualização e reiniciar sozinho.',
+      detail: 'Quer atualizar agora? O DigoPLAY vai baixar a atualização, fechar, instalar e abrir de novo sozinho.',
       buttons: ['Sim, atualizar', 'Não'],
       defaultId: 0,
       cancelId: 1,
@@ -99,7 +99,14 @@ function setupAutoUpdater() {
   autoUpdater.on('update-downloaded', () => {
     sendUpdateStatus('Instalando atualização...');
     isQuitting = true;
-    setTimeout(() => autoUpdater.quitAndInstall(true, true), 800);
+    setTimeout(() => {
+      // Close everything of the running app so the installer can replace the files,
+      // then install silently and reopen DigoPLAY automatically.
+      if (tray) { tray.destroy(); tray = null; }
+      if (staticServer) { staticServer.close(); staticServer = null; }
+      BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.destroy(); });
+      autoUpdater.quitAndInstall(true, true);
+    }, 800);
   });
 
   autoUpdater.on('error', () => {

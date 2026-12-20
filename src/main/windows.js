@@ -25,6 +25,8 @@ function createPlayerWindow(serverUrl) {
     show: false,
     frame: false,
     transparent: true,
+    thickFrame: false,
+    roundedCorners: false,
     resizable: false,
     maximizable: false,
     minimizable: false,
