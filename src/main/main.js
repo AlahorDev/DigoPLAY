@@ -438,10 +438,9 @@ function registerIpcHandlers() {
   });
 
   ipcMain.on('window:setPinned', (_event, pinned) => {
+    // The window is always-on-top from creation. Calling setAlwaysOnTop again on a
+    // transparent window makes Windows 10 draw its native title bar behind it.
     isWindowPinned = Boolean(pinned);
-    if (playerWindow && !playerWindow.isDestroyed()) {
-      playerWindow.setAlwaysOnTop(true, isWindowPinned ? 'floating' : 'normal');
-    }
   });
 
   ipcMain.on('player:status', (_event, rawStatus) => {
