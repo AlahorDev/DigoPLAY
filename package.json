@@ -1,6 +1,6 @@
 {
   "name": "digoplay",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "DigoPLAY — mini player de música na bandeja do Windows usando apenas o YouTube IFrame Player oficial.",
   "author": "Alahor Lab",
   "githubRepo": "AlahorDev/DigoPLAY",
