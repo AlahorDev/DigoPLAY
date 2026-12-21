@@ -280,7 +280,8 @@
     return (
       (state.mode === 'local' && localTracks.length > 0) ||
       (state.mode === 'playlist' && Boolean(state.playlistId)) ||
-      (state.mode === 'queue' && state.queue.length > 0)
+      (state.mode === 'queue' && state.queue.length > 0) ||
+      (state.mode === 'single' && Boolean(state.singleVideoId))
     );
   }
 
@@ -408,9 +409,120 @@
     });
   }
 
+  // ---------- Lista de vídeos ("+ Adicionar à lista") ----------
+  const btnToggleList = document.getElementById('btn-toggle-list');
+  const listDrawer = document.getElementById('list-drawer');
+  const listInput = document.getElementById('list-input');
+  const btnListAdd = document.getElementById('btn-list-add');
+  const listItemsEl = document.getElementById('yt-list-items');
+  const listEmptyEl = document.getElementById('list-empty');
+  const listCountEl = document.getElementById('list-count');
+  let listOpen = false;
+
   function renderQueue() {
-    // Queue panel removed from compact UI; internal queue remains active for Next/Prev & playlists.
+    if (!listItemsEl) return;
+    listCountEl.textContent = String(state.queue.length);
+    listEmptyEl.classList.toggle('hidden', state.queue.length > 0);
+    listItemsEl.textContent = '';
+    state.queue.forEach((item, index) => {
+      const li = document.createElement('li');
+      li.className = 'local-track-item';
+      if (state.mode === 'queue' && index === state.currentIndex) li.classList.add('active');
+      li.title = item.title || item.videoId;
+
+      const idx = document.createElement('span');
+      idx.className = 'local-track-idx';
+      idx.textContent = String(index + 1);
+
+      const title = document.createElement('span');
+      title.className = 'local-track-title';
+      title.textContent = item.title || `Vídeo ${item.videoId}`;
+
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'list-remove-btn';
+      remove.title = 'Tirar da lista';
+      remove.textContent = '×';
+      remove.addEventListener('click', (event) => {
+        event.stopPropagation();
+        removeFromQueue(index);
+        renderQueue();
+      });
+
+      li.append(idx, title, remove);
+      li.addEventListener('click', () => playQueueIndex(index, true));
+      listItemsEl.appendChild(li);
+    });
   }
+
+  function setListOpen(open) {
+    listOpen = Boolean(open);
+    listDrawer.classList.toggle('hidden', !listOpen);
+    btnToggleList.classList.toggle('open', listOpen);
+    btnToggleList.setAttribute('aria-expanded', String(listOpen));
+    window.miniPlayerAPI.setListOpen(listOpen);
+    if (listOpen) {
+      renderQueue();
+      setTimeout(() => listInput.focus(), 50);
+    }
+  }
+
+  async function fillVideoTitle(videoId) {
+    try {
+      const title = await window.miniPlayerAPI.getVideoTitle(videoId);
+      if (!title) return;
+      let changed = false;
+      state.queue.forEach((item) => {
+        if (item.videoId === videoId && (!item.title || item.title.startsWith('Vídeo '))) {
+          item.title = title;
+          changed = true;
+        }
+      });
+      if (changed) {
+        renderQueue();
+        scheduleSave();
+      }
+    } catch {
+      // keep the placeholder title
+    }
+  }
+
+  function addFromListInput() {
+    const raw = listInput.value.trim();
+    if (!raw) {
+      showFeedback('Cole o link de um vídeo do YouTube.');
+      listInput.focus();
+      return;
+    }
+    const parsed = parseYouTubeUrl(raw);
+    if (!parsed || !parsed.videoId) {
+      showFeedback('Link inválido. Cole o link de um vídeo do YouTube.');
+      listInput.select();
+      return;
+    }
+    if (state.queue.some((item) => item.videoId === parsed.videoId)) {
+      showFeedback('Esse vídeo já está na lista.');
+      listInput.select();
+      return;
+    }
+
+    const nothingPlaying = !isPlaying && (state.mode === 'queue' ? state.queue.length === 0 : true);
+    addMedia({ type: 'video', videoId: parsed.videoId }, { playNow: nothingPlaying });
+    listInput.value = '';
+    listInput.focus();
+    renderQueue();
+    showFeedback(`Vídeo adicionado à lista (${state.queue.length}).`);
+    fillVideoTitle(parsed.videoId);
+  }
+
+  btnToggleList.addEventListener('click', () => setListOpen(!listOpen));
+  btnListAdd.addEventListener('click', addFromListInput);
+  listInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      addFromListInput();
+    }
+  });
 
   function playQueueIndex(index, autoplay = true) {
     if (index < 0 || index >= state.queue.length) return;
@@ -428,6 +540,28 @@
       ytPlayer.loadVideoById(item.videoId);
     } else {
       ytPlayer.cueVideoById(item.videoId);
+    }
+  }
+
+  // Top bar: play a video right away without adding it to "Minha lista"
+  function playSingleVideo(videoId) {
+    pauseLocalAudio();
+    state.mode = 'single';
+    state.singleVideoId = videoId;
+    updateEmptyOverlay();
+    updateTrackTitle('Carregando vídeo...');
+    renderQueue();
+    if (playerReady && ytPlayer) ytPlayer.loadVideoById(videoId);
+  }
+
+  function playFromTopBar(parsed) {
+    if (!parsed) return;
+    if (parsed.type === 'playlist') {
+      showFeedback('Playlist carregada.');
+      playPlaylist(parsed.playlistId, 0, true);
+    } else if (parsed.videoId) {
+      showFeedback('Reproduzindo vídeo.');
+      playSingleVideo(parsed.videoId);
     }
   }
 
@@ -681,35 +815,6 @@
 
   // UI Event Listeners
 
-  // Several links can be pasted at once (separated by space, comma, ";" or new
-  // line, or even glued together): returns every valid YouTube link found.
-  function parseManyYouTubeUrls(raw) {
-    const pieces = raw
-      .replace(/(https?:\/\/)/gi, ' $1')
-      .split(/[\s,;]+/)
-      .filter(Boolean);
-    if (pieces.length < 2) return [];
-    return pieces.map(parseYouTubeUrl).filter(Boolean);
-  }
-
-  function addManyMedia(list) {
-    const startsEmpty = state.queue.length === 0 || state.mode !== 'queue';
-    list.forEach((parsed, i) => {
-      if (i === 0 && startsEmpty) {
-        addMedia(parsed, { playNow: true });
-      } else if (parsed.type === 'video') {
-        addMedia(parsed, { playNow: false });
-      }
-    });
-    const skipped = list.slice(1).filter((p) => p.type === 'playlist').length;
-    const videos = list.filter((p) => p.type === 'video').length;
-    showFeedback(
-      `${videos} música${videos === 1 ? '' : 's'} na fila.` +
-        (skipped ? ` ${skipped} playlist${skipped === 1 ? '' : 's'} ignorada${skipped === 1 ? '' : 's'} (cole uma playlist por vez).` : ''),
-      4500
-    );
-  }
-
   function handleInputSubmit({ playNow }) {
     const raw = urlInput.value.trim();
     if (!raw) {
@@ -721,17 +826,10 @@
       return;
     }
 
-    const many = parseManyYouTubeUrls(raw);
-    if (many.length > 1) {
-      urlInput.value = '';
-      addManyMedia(many);
-      return;
-    }
-
     const parsed = parseYouTubeUrl(raw);
     if (parsed) {
       urlInput.value = '';
-      addMedia(parsed, { playNow });
+      playFromTopBar(parsed);
     } else if (playNow) {
       // Not a YouTube URL: open the official YouTube search window with the typed query
       window.miniPlayerAPI.openSearch(raw);
@@ -967,7 +1065,7 @@
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       window.miniPlayerAPI.hideWindow();
-    } else if (event.code === 'Space' && document.activeElement !== urlInput) {
+    } else if (event.code === 'Space' && !(document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement.type === 'text')) {
       event.preventDefault();
       togglePlayPause();
     }
@@ -975,7 +1073,7 @@
 
   // IPC events from main process
   window.miniPlayerAPI.onMediaSelected((parsed) => {
-    addMedia(parsed, { playNow: true });
+    playFromTopBar(parsed);
   });
 
   window.miniPlayerAPI.onPlayerCommand((command) => {

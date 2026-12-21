@@ -5,7 +5,8 @@ const { BrowserWindow, screen, shell } = require('electron');
 const { parseYouTubeUrl } = require('./youtubeUrl');
 
 const PLAYER_WIDTH = 360;
-const PLAYER_HEIGHT = 472;
+const PLAYER_HEIGHT = 508; // includes the "+ Adicionar à lista" bar
+const LIST_EXTRA = 184;    // extra height while the list is open
 const MARGIN = 10;
 
 let searchWindow = null;
@@ -236,8 +237,25 @@ function isSearchWindowOpen() {
   return Boolean(searchWindow && !searchWindow.isDestroyed());
 }
 
+/**
+ * Opens/closes the list area: the window grows upward (it sits near the tray)
+ * and is re-clipped to the rounded card.
+ */
+function setListOpen(win, open) {
+  if (!win || win.isDestroyed()) return;
+  const height = PLAYER_HEIGHT + (open ? LIST_EXTRA : 0);
+  const bounds = win.getBounds();
+  if (bounds.height === height) return;
+  const area = screen.getDisplayMatching(bounds).workArea;
+  let y = bounds.y - (height - bounds.height);
+  y = Math.max(area.y, Math.min(y, area.y + area.height - height));
+  win.setBounds({ x: bounds.x, y, width: PLAYER_WIDTH, height });
+  win.setShape(roundedShape(PLAYER_WIDTH, height, CARD_INSET, CARD_RADIUS));
+}
+
 module.exports = {
   createPlayerWindow,
+  setListOpen,
   positionWindowNearTray,
   openSearchWindow,
   isSearchWindowOpen,

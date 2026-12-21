@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('miniPlayerAPI', {
   openReleaseUrl: (url) => ipcRenderer.invoke('app:openReleaseUrl', url),
   hideWindow: () => ipcRenderer.send('window:hide'),
   dragStart: () => ipcRenderer.send('window:dragStart'),
+  setListOpen: (open) => ipcRenderer.send('window:setListOpen', Boolean(open)),
+  getVideoTitle: (videoId) => ipcRenderer.invoke('yt:getTitle', videoId),
   dragEnd: () => ipcRenderer.send('window:dragEnd'),
   setPinned: (pinned) => ipcRenderer.send('window:setPinned', Boolean(pinned)),
   reportStatus: (status) => ipcRenderer.send('player:status', status),

@@ -75,7 +75,7 @@
             autocomplete="off"
             spellcheck="false"
             aria-label="Cole um link do YouTube ou digite para buscar"
-            title="O que dá pra fazer aqui:&#10;• Colar o link de um vídeo do YouTube e apertar Enter&#10;• Colar o link de uma playlist para tocar ela inteira&#10;• Colar vários links de uma vez (separados por espaço ou vírgula) para tocar em sequência&#10;• Digitar o nome de uma música e apertar Enter para buscar"
+            title="Pesquisar e ouvir:&#10;• Digite o nome de uma música e aperte Enter para buscar&#10;• Ou cole o link de um vídeo ou playlist do YouTube para tocar na hora&#10;(Para montar uma lista, use &quot;Minha lista&quot; embaixo)"
           />
         </div>
         <button
@@ -215,6 +215,40 @@
             aria-label="Volume"
           />
           <span id="volume-label" class="volume-label">80%</span>
+        </div>
+      </section>
+
+      <!-- Minha lista: o único lugar para adicionar vídeos -->
+      <section class="yt-list" aria-label="Minha lista de vídeos">
+        <button id="btn-toggle-list" class="list-header" type="button" title="Abrir ou fechar a sua lista de vídeos" aria-expanded="false">
+          <span class="list-header-title">Minha lista <span class="list-count">(<span id="list-count">0</span>)</span></span>
+          <svg class="list-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="18 15 12 9 6 15"></polyline>
+          </svg>
+        </button>
+        <div id="list-drawer" class="list-drawer hidden">
+          <div class="search-bar">
+            <div class="search-input-wrap">
+              <input
+                id="list-input"
+                class="bar-input"
+                type="text"
+                placeholder="Cole o link do vídeo para adicionar"
+                autocomplete="off"
+                spellcheck="false"
+                title="Cole o link de um vídeo do YouTube e aperte Enter (ou +) para adicionar à lista"
+                aria-label="Link do vídeo do YouTube para adicionar à lista"
+              />
+            </div>
+            <button id="btn-list-add" class="icon-btn accent" type="button" title="Adicionar à lista" aria-label="Adicionar à lista">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </button>
+          </div>
+          <ul id="yt-list-items" class="local-track-list yt-list-items" aria-label="Vídeos da lista"></ul>
+          <p id="list-empty" class="list-empty">Sua lista está vazia. Cole um link acima e aperte +.</p>
         </div>
       </section>
 
