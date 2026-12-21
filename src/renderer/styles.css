@@ -84,7 +84,7 @@ input:focus-visible {
   align-items: center;
   justify-content: space-between;
   min-height: 26px;
-  -webkit-app-region: drag;
+  cursor: grab;
 }
 
 .top-actions,
@@ -786,4 +786,26 @@ input:focus-visible {
   * {
     transition: none !important;
   }
+}
+
+/* Update download progress bar */
+.update-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.update-progress.hidden {
+  display: none;
+}
+
+.update-progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent-hover) 100%);
+  box-shadow: 0 0 8px rgba(239, 59, 76, 0.6);
+  transition: width 250ms ease;
 }

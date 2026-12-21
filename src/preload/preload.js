@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('miniPlayerAPI', {
   checkUpdates: () => ipcRenderer.invoke('app:checkUpdates'),
   openReleaseUrl: (url) => ipcRenderer.invoke('app:openReleaseUrl', url),
   hideWindow: () => ipcRenderer.send('window:hide'),
+  dragStart: () => ipcRenderer.send('window:dragStart'),
+  dragEnd: () => ipcRenderer.send('window:dragEnd'),
   setPinned: (pinned) => ipcRenderer.send('window:setPinned', Boolean(pinned)),
   reportStatus: (status) => ipcRenderer.send('player:status', status),
 

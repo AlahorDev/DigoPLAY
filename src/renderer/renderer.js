@@ -773,10 +773,26 @@
 
   btnUpdate.addEventListener('click', handleCheckUpdates);
 
+  // Update progress bar (shown while the new version downloads and installs)
+  const updateBar = document.createElement('div');
+  updateBar.className = 'update-progress hidden';
+  updateBar.innerHTML = '<div class="update-progress-fill"></div>';
+  feedbackEl.insertAdjacentElement('afterend', updateBar);
+  const updateFill = updateBar.firstElementChild;
+
   window.miniPlayerAPI.onUpdateStatus((message) => {
     pendingReleaseUrl = null;
     feedbackEl.classList.remove('clickable');
-    showFeedback(message, message.startsWith('Baixando') ? 0 : 5000);
+    const match = /(\d+)%/.exec(message);
+    const installing = message.startsWith('Instalando');
+    if (match || installing) {
+      updateBar.classList.remove('hidden');
+      updateFill.style.width = `${installing ? 100 : Number(match[1])}%`;
+      showFeedback(message, 0);
+    } else {
+      updateBar.classList.add('hidden');
+      showFeedback(message, 5000);
+    }
   });
 
   feedbackEl.addEventListener('click', () => {
@@ -797,6 +813,21 @@
     window.miniPlayerAPI.setPinned(isPinned);
     showFeedback(isPinned ? 'Janela travada na tela.' : 'Janela destravada.', 2200);
   });
+
+  // Custom window drag by the top bar. Native drag regions make Windows 10 draw
+  // its title bar behind the transparent window, so the main process moves it.
+  const topBar = document.querySelector('.top-bar');
+  if (topBar) {
+    topBar.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || event.target.closest('button, input, a')) return;
+      topBar.setPointerCapture(event.pointerId);
+      window.miniPlayerAPI.dragStart();
+    });
+    const endDrag = () => window.miniPlayerAPI.dragEnd();
+    topBar.addEventListener('pointerup', endDrag);
+    topBar.addEventListener('pointercancel', endDrag);
+    topBar.addEventListener('lostpointercapture', endDrag);
+  }
 
   btnHide.addEventListener('click', () => {
     window.miniPlayerAPI.hideWindow();

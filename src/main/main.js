@@ -3,7 +3,7 @@
 const fs = require('fs');
 const https = require('https');
 const path = require('path');
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, dialog, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, dialog, shell, screen } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const pkg = require('../../package.json');
 const { startStaticServer, AUDIO_MIME_TYPES } = require('./staticServer');
@@ -432,6 +432,31 @@ function registerIpcHandlers() {
     }
     return false;
   });
+
+  let dragTimer = null;
+  const stopDrag = () => {
+    if (dragTimer) { clearInterval(dragTimer); dragTimer = null; }
+  };
+  ipcMain.on('window:dragStart', () => {
+    if (!playerWindow || playerWindow.isDestroyed()) return;
+    stopDrag();
+    const startCursor = screen.getCursorScreenPoint();
+    const [startX, startY] = playerWindow.getPosition();
+    const [width, height] = playerWindow.getSize();
+    dragTimer = setInterval(() => {
+      if (!playerWindow || playerWindow.isDestroyed()) { stopDrag(); return; }
+      const cursor = screen.getCursorScreenPoint();
+      playerWindow.setBounds({
+        x: startX + cursor.x - startCursor.x,
+        y: startY + cursor.y - startCursor.y,
+        width,
+        height,
+      });
+    }, 16);
+    const thisTimer = dragTimer;
+    setTimeout(() => { if (dragTimer === thisTimer) stopDrag(); }, 60000);
+  });
+  ipcMain.on('window:dragEnd', stopDrag);
 
   ipcMain.on('window:hide', () => {
     hidePlayerWindow();
