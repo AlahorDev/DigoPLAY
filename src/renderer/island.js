@@ -42,18 +42,67 @@
   let starting = false;
   let captureFailed = false;
 
-  function draw() {
+  // Per-bar frequency ranges (log scale 40 Hz .. 12 kHz) + beat state
+  let bands = [];
+  let level = [];
+  let peak = 0.3;
+  let bassAvg = 0;
+  let kick = 0;
+  let lastBeat = 0;
+  let bassBins = [1, 2];
+
+  function buildBands() {
+    const hzPerBin = audioCtx.sampleRate / analyser.fftSize;
+    const n = barEls.length;
+    const lo = 40;
+    const hi = 12000;
+    bands = [];
+    for (let i = 0; i < n; i += 1) {
+      const f0 = lo * Math.pow(hi / lo, i / n);
+      const f1 = lo * Math.pow(hi / lo, (i + 1) / n);
+      const from = Math.max(1, Math.floor(f0 / hzPerBin));
+      const to = Math.max(from + 1, Math.ceil(f1 / hzPerBin));
+      bands.push([from, to]);
+    }
+    bassBins = [Math.max(1, Math.floor(40 / hzPerBin)), Math.ceil(150 / hzPerBin)];
+    level = new Array(n).fill(0.12);
+    peak = 0.3;
+    bassAvg = 0;
+    kick = 0;
+  }
+
+  function avg(from, to) {
+    let sum = 0;
+    for (let k = from; k < to; k += 1) sum += freq[k];
+    return sum / (to - from) / 255;
+  }
+
+  function draw(now) {
     rafId = requestAnimationFrame(draw);
     analyser.getByteFrequencyData(freq);
+
+    // Beat detector: bass jumps above its recent average = a hit
+    const bass = avg(bassBins[0], bassBins[1]);
+    bassAvg = bassAvg * 0.94 + bass * 0.06;
+    if (bass > bassAvg * 1.18 && bass > 0.35 && now - lastBeat > 140) {
+      kick = 1;
+      lastBeat = now;
+    } else {
+      kick *= 0.86;
+    }
+
+    // Automatic gain: follows the loudest bar, slowly forgets
+    const raw = bands.map(([from, to]) => avg(from, to));
+    peak = Math.max(peak * 0.996, Math.max(...raw), 0.2);
+
     const n = barEls.length;
     for (let i = 0; i < n; i += 1) {
-      // spread the bars over the musical range (low to high), log-like
-      const from = Math.floor(Math.pow(i / n, 1.6) * freq.length * 0.7);
-      const to = Math.max(from + 1, Math.floor(Math.pow((i + 1) / n, 1.6) * freq.length * 0.7));
-      let sum = 0;
-      for (let k = from; k < to; k += 1) sum += freq[k];
-      const level = sum / (to - from) / 255;
-      barEls[i].style.transform = `scaleY(${Math.max(0.12, Math.min(1, level * 1.25)).toFixed(3)})`;
+      const norm = Math.pow(raw[i] / peak, 1.8); // more contrast between hit and rest
+      const bassWeight = 1 - i / n; // the hit pushes the left (bass) side more
+      const target = Math.min(1, norm * 0.85 + kick * (0.2 + 0.35 * bassWeight));
+      // up instantly, down slowly
+      level[i] = target > level[i] ? target : Math.max(target, level[i] - 0.045);
+      barEls[i].style.transform = `scaleY(${Math.max(0.1, level[i]).toFixed(3)})`;
     }
   }
 
@@ -66,13 +115,16 @@
       if (!stream.getAudioTracks().length) throw new Error('no audio');
       audioCtx = new AudioContext();
       analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 128;
-      analyser.smoothingTimeConstant = 0.75;
+      analyser.fftSize = 2048; // fine enough to separate the kick drum
+      analyser.smoothingTimeConstant = 0.2; // little smoothing: keeps the punch
+      analyser.minDecibels = -85;
+      analyser.maxDecibels = -22;
       freq = new Uint8Array(analyser.frequencyBinCount);
+      buildBands();
       audioCtx.createMediaStreamSource(stream).connect(analyser);
       pill.classList.add('live');
       if (!isPlaying || document.hidden) stopAudio();
-      else draw();
+      else rafId = requestAnimationFrame(draw);
     } catch {
       captureFailed = true; // keep the animated waves as a fallback
       stopAudio();
