@@ -680,6 +680,36 @@
   }
 
   // UI Event Listeners
+
+  // Several links can be pasted at once (separated by space, comma, ";" or new
+  // line, or even glued together): returns every valid YouTube link found.
+  function parseManyYouTubeUrls(raw) {
+    const pieces = raw
+      .replace(/(https?:\/\/)/gi, ' $1')
+      .split(/[\s,;]+/)
+      .filter(Boolean);
+    if (pieces.length < 2) return [];
+    return pieces.map(parseYouTubeUrl).filter(Boolean);
+  }
+
+  function addManyMedia(list) {
+    const startsEmpty = state.queue.length === 0 || state.mode !== 'queue';
+    list.forEach((parsed, i) => {
+      if (i === 0 && startsEmpty) {
+        addMedia(parsed, { playNow: true });
+      } else if (parsed.type === 'video') {
+        addMedia(parsed, { playNow: false });
+      }
+    });
+    const skipped = list.slice(1).filter((p) => p.type === 'playlist').length;
+    const videos = list.filter((p) => p.type === 'video').length;
+    showFeedback(
+      `${videos} música${videos === 1 ? '' : 's'} na fila.` +
+        (skipped ? ` ${skipped} playlist${skipped === 1 ? '' : 's'} ignorada${skipped === 1 ? '' : 's'} (cole uma playlist por vez).` : ''),
+      4500
+    );
+  }
+
   function handleInputSubmit({ playNow }) {
     const raw = urlInput.value.trim();
     if (!raw) {
@@ -688,6 +718,13 @@
       } else {
         window.miniPlayerAPI.openSearch('');
       }
+      return;
+    }
+
+    const many = parseManyYouTubeUrls(raw);
+    if (many.length > 1) {
+      urlInput.value = '';
+      addManyMedia(many);
       return;
     }
 
@@ -711,14 +748,7 @@
   });
 
   btnSearch.addEventListener('click', () => {
-    const raw = urlInput.value.trim();
-    const parsed = parseYouTubeUrl(raw);
-    if (parsed) {
-      urlInput.value = '';
-      addMedia(parsed, { playNow: true });
-    } else {
-      window.miniPlayerAPI.openSearch(raw);
-    }
+    handleInputSubmit({ playNow: true });
   });
 
   btnPlayPause.addEventListener('click', togglePlayPause);
