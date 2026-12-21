@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self' https://i.ytimg.com" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self' https://i.ytimg.com; media-src 'self' blob: mediastream:" />
   <title>DigoPLAY</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -75,6 +75,8 @@
       50% { transform: scaleY(1); }
     }
     .playing .bars i { animation-play-state: running; }
+    /* Real sound: bars follow the music, no fixed animation */
+    .live .bars i { animation: none; transition: transform 60ms linear; }
     /* Controls: appear over the waves when the mouse is on the pill */
     .controls {
       position: absolute;

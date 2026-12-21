@@ -370,7 +370,6 @@ function createIslandWindow() {
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
-    focusable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
     backgroundColor: '#00000000',

@@ -3,7 +3,7 @@
 const fs = require('fs');
 const https = require('https');
 const path = require('path');
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, dialog, shell, screen } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, dialog, shell, screen, session, desktopCapturer } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const pkg = require('../../package.json');
 const { startStaticServer, AUDIO_MIME_TYPES } = require('./staticServer');
@@ -720,7 +720,25 @@ app.on('second-instance', () => {
   showPlayerWindow();
 });
 
+// Island waves: let ONLY the island page capture the PC's sound (Windows loopback),
+// without any picker. Nothing is recorded or saved: it is only measured.
+function setupIslandAudioCapture() {
+  session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+    const frameUrl = (request.frame && request.frame.url) || '';
+    const fromIsland = islandWindow && !islandWindow.isDestroyed()
+      && frameUrl.startsWith('file:') && frameUrl.includes('island.html');
+    if (!fromIsland) {
+      callback({});
+      return;
+    }
+    desktopCapturer.getSources({ types: ['screen'] })
+      .then((sources) => callback(sources[0] ? { video: sources[0], audio: 'loopback' } : {}))
+      .catch(() => callback({}));
+  });
+}
+
 app.whenReady().then(async () => {
+  setupIslandAudioCapture();
   const rendererDir = path.join(__dirname, '../renderer');
   const started = await startStaticServer(rendererDir);
   staticServer = started.server;
