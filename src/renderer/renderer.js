@@ -911,6 +911,66 @@
 
   btnUpdate.addEventListener('click', handleCheckUpdates);
 
+  // ---------- Sininho: notas de atualização ----------
+  const btnNotes = document.getElementById('btn-notes');
+  const notesBadge = document.getElementById('notes-badge');
+  const notesPanel = document.getElementById('notes-panel');
+  const notesUpdateCard = document.getElementById('notes-update');
+  const btnNotesInstall = document.getElementById('btn-notes-install');
+  let notesData = null;
+
+  function renderNotes(info) {
+    if (!info) return;
+    notesData = info;
+    const unread = info.unread || 0;
+    notesBadge.textContent = String(unread);
+    notesBadge.classList.toggle('hidden', unread === 0);
+    btnNotes.classList.toggle('has-unread', unread > 0);
+    btnNotes.title = unread > 0
+      ? `Você tem ${unread} ${unread === 1 ? 'novidade' : 'novidades'}`
+      : 'Notas de atualização e novidades';
+
+    document.getElementById('notes-current-version').textContent = info.currentVersion ? `(v${info.currentVersion})` : '';
+    document.getElementById('notes-current-text').textContent =
+      info.notes || 'Sem notas para esta versão (ou sem internet agora).';
+
+    notesUpdateCard.classList.toggle('hidden', !info.update);
+    if (info.update) {
+      document.getElementById('notes-update-version').textContent = `v${info.update.version}`;
+      document.getElementById('notes-update-text').textContent = info.update.notes || '';
+    }
+  }
+
+  async function openNotes() {
+    notesPanel.classList.remove('hidden');
+    try {
+      renderNotes(await window.miniPlayerAPI.markNotesRead());
+    } catch {
+      // ignore
+    }
+  }
+
+  function closeNotes() {
+    notesPanel.classList.add('hidden');
+  }
+
+  btnNotes.addEventListener('click', () => {
+    if (notesPanel.classList.contains('hidden')) openNotes();
+    else closeNotes();
+  });
+  document.getElementById('btn-notes-close').addEventListener('click', closeNotes);
+  btnNotesInstall.addEventListener('click', () => {
+    btnNotesInstall.disabled = true;
+    btnNotesInstall.textContent = 'Baixando...';
+    closeNotes();
+    window.miniPlayerAPI.installUpdate();
+  });
+  window.miniPlayerAPI.onNotesChanged((info) => {
+    renderNotes(info);
+    if (!notesPanel.classList.contains('hidden')) openNotes();
+  });
+  window.miniPlayerAPI.getNotes().then(renderNotes).catch(() => {});
+
   // Update progress bar (shown while the new version downloads and installs)
   const updateBar = document.createElement('div');
   updateBar.className = 'update-progress hidden';

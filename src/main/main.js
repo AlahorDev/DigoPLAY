@@ -71,7 +71,90 @@ function releaseNotesText(updateInfo) {
     .replace(/[*#`]/g, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-  return text.length > 900 ? `${text.slice(0, 900)}...` : text;
+  return text.length > 3000 ? `${text.slice(0, 3000)}...` : text;
+}
+
+// ---------- Notas de atualização (sininho) ----------
+const NOTES_REPO = 'AlahorDev/DigoPLAY';
+const notesInfo = { currentVersion: null, notes: '', update: null };
+
+function notesFile() {
+  return path.join(app.getPath('userData'), 'notas-lidas.json');
+}
+
+function readSeen() {
+  try {
+    return JSON.parse(fs.readFileSync(notesFile(), 'utf8')) || {};
+  } catch {
+    return {};
+  }
+}
+
+function notesSnapshot() {
+  const seen = readSeen();
+  let unread = 0;
+  if (notesInfo.notes && seen.notes !== notesInfo.currentVersion) unread += 1;
+  if (notesInfo.update && seen.update !== notesInfo.update.version) unread += 1;
+  return { ...notesInfo, unread };
+}
+
+function broadcastNotes() {
+  if (playerWindow && !playerWindow.isDestroyed()) {
+    playerWindow.webContents.send('notes:changed', notesSnapshot());
+  }
+}
+
+function markNotesRead() {
+  const seen = readSeen();
+  if (notesInfo.notes) seen.notes = notesInfo.currentVersion;
+  if (notesInfo.update) seen.update = notesInfo.update.version;
+  try {
+    fs.writeFileSync(notesFile(), JSON.stringify(seen));
+  } catch {
+    // ignore
+  }
+  return notesSnapshot();
+}
+
+function setAvailableUpdate(version, notes) {
+  if (notesInfo.update && notesInfo.update.version === version && notesInfo.update.notes) return;
+  notesInfo.update = { version, notes: notes || '' };
+  broadcastNotes();
+}
+
+// Body of the GitHub release (NOTAS.md) for one version
+function fetchReleaseNotes(version) {
+  return new Promise((resolve) => {
+    const req = https.get(
+      {
+        hostname: 'api.github.com',
+        path: `/repos/${NOTES_REPO}/releases/tags/v${encodeURIComponent(version)}`,
+        headers: { 'User-Agent': `DigoPLAY/${app.getVersion()}`, Accept: 'application/vnd.github+json' },
+        timeout: 10000,
+      },
+      (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => { if (body.length < 200000) body += chunk; });
+        res.on('end', () => {
+          try {
+            const data = res.statusCode === 200 ? JSON.parse(body) : null;
+            resolve(data && typeof data.body === 'string' ? releaseNotesText({ releaseNotes: data.body }) : '');
+          } catch {
+            resolve('');
+          }
+        });
+      }
+    );
+    req.on('timeout', () => { req.destroy(); resolve(''); });
+    req.on('error', () => resolve(''));
+  });
+}
+
+async function loadCurrentNotes() {
+  notesInfo.currentVersion = app.getVersion();
+  notesInfo.notes = await fetchReleaseNotes(notesInfo.currentVersion);
+  broadcastNotes();
 }
 
 async function promptForUpdate(version, fromUserClick, notes = '') {
@@ -84,7 +167,7 @@ async function promptForUpdate(version, fromUserClick, notes = '') {
       type: 'question',
       title: 'DigoPLAY',
       message: `Nova versão v${version} disponível!`,
-      detail: `${notes ? `Novidades:\n\n${notes}\n\n` : ''}Quer atualizar agora? O DigoPLAY vai baixar a atualização, fechar, instalar e abrir de novo sozinho.`,
+      detail: `${notes ? `Novidades:\n\n${notes.length > 700 ? `${notes.slice(0, 700)}...` : notes}\n\n` : ''}Quer atualizar agora? O DigoPLAY vai baixar a atualização, fechar, instalar e abrir de novo sozinho.`,
       buttons: ['Sim, atualizar', 'Não'],
       defaultId: 0,
       cancelId: 1,
@@ -94,15 +177,26 @@ async function promptForUpdate(version, fromUserClick, notes = '') {
       sendUpdateStatus('Atualização adiada.');
       return;
     }
+    await startUpdateDownload();
+  } finally {
+    updatePromptOpen = false;
+    isDialogOpen = false;
+  }
+}
+
+async function startUpdateDownload() {
+  if (updateDownloading) return;
+  if (!app.isPackaged) {
+    shell.openExternal(`https://github.com/${NOTES_REPO}/releases/latest`);
+    return;
+  }
+  try {
     updateDownloading = true;
     sendUpdateStatus('Baixando atualização... 0%');
     await autoUpdater.downloadUpdate();
   } catch {
     updateDownloading = false;
     sendUpdateStatus('Erro ao baixar a atualização. Tente novamente.');
-  } finally {
-    updatePromptOpen = false;
-    isDialogOpen = false;
   }
 }
 
@@ -141,6 +235,7 @@ function setupAutoUpdater() {
       const result = await autoUpdater.checkForUpdates();
       const version = result && result.updateInfo && result.updateInfo.version;
       if (version && compareSemver(version, app.getVersion()) > 0) {
+        setAvailableUpdate(version, releaseNotesText(result.updateInfo));
         promptForUpdate(version, false, releaseNotesText(result.updateInfo));
       }
     } catch {
@@ -160,6 +255,7 @@ async function checkForUpdatesInstalled() {
     const result = await autoUpdater.checkForUpdates();
     const version = result && result.updateInfo && result.updateInfo.version;
     if (version && compareSemver(version, currentVersion) > 0) {
+      setAvailableUpdate(version, releaseNotesText(result.updateInfo));
       promptForUpdate(version, true, releaseNotesText(result.updateInfo));
       return { status: 'available', currentVersion, latestVersion: version, message: `Nova versão v${version} disponível!` };
     }
@@ -226,6 +322,7 @@ function checkForUpdates() {
               : `https://github.com/${repo}/releases`;
 
             if (latestVersion && compareSemver(latestVersion, currentVersion) > 0) {
+              setAvailableUpdate(latestVersion, releaseNotesText({ releaseNotes: data.body || '' }));
               resolve({
                 status: 'available',
                 currentVersion,
@@ -477,6 +574,10 @@ function registerIpcHandlers() {
     return scanAudioFolder(saved.localFolder);
   });
 
+  ipcMain.handle('notes:get', () => notesSnapshot());
+  ipcMain.handle('notes:markRead', () => markNotesRead());
+  ipcMain.handle('notes:installUpdate', () => startUpdateDownload());
+
   ipcMain.handle('app:checkUpdates', async () => {
     return checkForUpdates();
   });
@@ -557,6 +658,7 @@ app.whenReady().then(async () => {
   registerIpcHandlers();
   createTray();
   setupAutoUpdater();
+  loadCurrentNotes();
   setupAutoStart();
   updateTrayUI();
 

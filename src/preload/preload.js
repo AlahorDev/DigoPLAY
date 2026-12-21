@@ -32,6 +32,16 @@ contextBridge.exposeInMainWorld('miniPlayerAPI', {
     return () => ipcRenderer.removeListener('update:status', listener);
   },
 
+  getNotes: () => ipcRenderer.invoke('notes:get'),
+  markNotesRead: () => ipcRenderer.invoke('notes:markRead'),
+  installUpdate: () => ipcRenderer.invoke('notes:installUpdate'),
+  onNotesChanged: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, info) => callback(info);
+    ipcRenderer.on('notes:changed', listener);
+    return () => ipcRenderer.removeListener('notes:changed', listener);
+  },
+
   onListAdd: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const listener = (_event, payload) => {

@@ -21,6 +21,20 @@
 
         <div class="top-actions">
           <button
+            id="btn-notes"
+            class="top-icon-btn notes-btn"
+            type="button"
+            title="Notas de atualização e novidades"
+            aria-label="Notas de atualização"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+            <span id="notes-badge" class="notes-badge hidden">1</span>
+          </button>
+
+          <button
             id="btn-update"
             class="top-icon-btn"
             type="button"
@@ -223,7 +237,7 @@
         <button id="btn-toggle-list" class="list-header" type="button" title="Abrir ou fechar a sua lista de vídeos" aria-expanded="false">
           <span class="list-header-title">Minha lista <span class="list-count">(<span id="list-count">0</span>)</span></span>
           <svg class="list-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="18 15 12 9 6 15"></polyline>
+            <polyline points="6 9 12 15 18 9"></polyline>
           </svg>
         </button>
         <div id="list-drawer" class="list-drawer hidden">
@@ -281,6 +295,28 @@
           <span>Alahor Lab</span>
         </a>
       </footer>
+      <!-- Painel de notas de atualização (sininho) -->
+      <section id="notes-panel" class="notes-panel hidden" aria-label="Notas de atualização">
+        <div class="notes-head">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+          </svg>
+          <span>Novidades</span>
+          <button id="btn-notes-close" class="notes-close" type="button" title="Fechar" aria-label="Fechar notas">×</button>
+        </div>
+        <div class="notes-body">
+          <div id="notes-update" class="notes-card update hidden">
+            <div class="notes-card-title">🚀 Nova versão <span id="notes-update-version"></span> disponível!</div>
+            <div id="notes-update-text" class="notes-text"></div>
+            <button id="btn-notes-install" class="notes-install" type="button">Atualizar agora</button>
+          </div>
+          <div class="notes-card">
+            <div class="notes-card-title">📝 Novidades da sua versão <span id="notes-current-version"></span></div>
+            <div id="notes-current-text" class="notes-text">Carregando notas...</div>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 
