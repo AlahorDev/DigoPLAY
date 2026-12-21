@@ -63,6 +63,8 @@ input:focus-visible {
   height: 100%;
   /* Semi-transparent glass: the desktop shows through the window */
   background:
+    /* near-opaque top strip: hides anything Windows paints behind the header */
+    linear-gradient(180deg, rgba(14, 16, 24, 0.95) 0px, rgba(14, 16, 24, 0.95) 34px, transparent 60px),
     radial-gradient(circle at 14% 12%, rgba(239, 59, 76, 0.26) 0%, transparent 48%),
     radial-gradient(circle at 88% 82%, rgba(56, 128, 255, 0.18) 0%, transparent 52%),
     linear-gradient(160deg, rgba(16, 19, 29, 0.72) 0%, rgba(9, 11, 16, 0.82) 100%);

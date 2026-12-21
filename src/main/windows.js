@@ -10,6 +10,26 @@ const MARGIN = 10;
 
 let searchWindow = null;
 
+const CARD_INSET = 6;   // .window-shell padding in styles.css
+const CARD_RADIUS = 18; // --radius-card in styles.css
+
+/**
+ * Rounded rectangle as 1px-high rows, for BrowserWindow.setShape.
+ */
+function roundedShape(width, height, inset, radius) {
+  const w = width - inset * 2;
+  const h = height - inset * 2;
+  const rects = [];
+  for (let y = 0; y < radius; y++) {
+    const dy = radius - y - 0.5;
+    const dx = Math.ceil(radius - Math.sqrt(Math.max(0, radius * radius - dy * dy)));
+    rects.push({ x: inset + dx, y: inset + y, width: w - dx * 2, height: 1 });
+    rects.push({ x: inset + dx, y: inset + h - 1 - y, width: w - dx * 2, height: 1 });
+  }
+  rects.push({ x: inset, y: inset + radius, width: w, height: h - radius * 2 });
+  return rects;
+}
+
 /**
  * Creates the frameless, always-on-top Mini Player window.
  * Starts hidden (lives in the system tray) and disables backgroundThrottling
@@ -63,6 +83,10 @@ function createPlayerWindow(serverUrl) {
     return { action: 'deny' };
   });
 
+  // Clip the window to the rounded card. On Windows 10 a native title bar can be
+  // painted behind transparent pixels (pinned window + click on the desktop);
+  // with the window clipped there are no transparent pixels left to show it.
+  win.setShape(roundedShape(PLAYER_WIDTH, PLAYER_HEIGHT, CARD_INSET, CARD_RADIUS));
   win.loadURL(`${serverUrl}/index.html`);
   return win;
 }
