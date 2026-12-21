@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('path');
-const { BrowserWindow, screen, shell, dialog } = require('electron');
+const { BrowserWindow, screen, shell, ipcMain } = require('electron');
 const { fetchVideoTitle } = require('./ytTitle');
 const { parseYouTubeUrl } = require('./youtubeUrl');
 
@@ -142,6 +142,66 @@ function positionWindowNearTray(win, tray) {
 }
 
 /**
+ * DigoPLAY-styled floating chooser over `parent`. Resolves to the chosen action
+ * ('cancel' if closed). choices: [{ label, action, style?: 'primary'|'cancel', default? }]
+ */
+function showChooser(parent, { title, detail, choices }) {
+  return new Promise((resolve) => {
+    const width = 460;
+    const height = 200;
+    const pb = parent.getBounds();
+    const chooser = new BrowserWindow({
+      parent,
+      modal: true,
+      width,
+      height,
+      x: Math.round(pb.x + (pb.width - width) / 2),
+      y: Math.round(pb.y + (pb.height - height) / 2),
+      show: false,
+      frame: false,
+      transparent: true,
+      thickFrame: false,
+      roundedCorners: false,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      hasShadow: false,
+      backgroundColor: '#00000000',
+      title: 'DigoPLAY',
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        preload: path.join(__dirname, '../preload/chooserPreload.js'),
+      },
+    });
+    chooser.setShape(roundedShape(width, height, CARD_INSET, CARD_RADIUS));
+
+    let done = false;
+    const finish = (action) => {
+      if (done) return;
+      done = true;
+      ipcMain.removeListener('chooser:choice', onChoice);
+      if (!chooser.isDestroyed()) chooser.destroy();
+      resolve(action);
+    };
+    const onChoice = (event, action) => {
+      if (event.sender === chooser.webContents) finish(action);
+    };
+    ipcMain.on('chooser:choice', onChoice);
+    chooser.on('closed', () => finish('cancel'));
+    chooser.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    chooser.webContents.on('will-navigate', (e) => e.preventDefault());
+    chooser.once('ready-to-show', () => chooser.show());
+
+    const payload = encodeURIComponent(JSON.stringify({ title, detail, choices }));
+    chooser.loadFile(path.join(__dirname, '../renderer/chooser.html'), { hash: payload });
+  });
+}
+
+/**
  * Opens a secondary sandboxed window displaying the official YouTube search page.
  * No preload or IPC privileges are given to the remote YouTube page.
  * When the user clicks a video or playlist, the chosen URL is captured and sent
@@ -205,29 +265,22 @@ function openSearchWindow(query, onMediaSelected, onAddToList) {
     const title = videoId ? await fetchVideoTitle(videoId) : null;
     if (!searchWindow || searchWindow.isDestroyed()) return;
 
-    // [label, action]
-    const choices = [];
-    if (isPlaylist) choices.push(['▶  Tocar playlist', 'play']);
-    else choices.push(['▶  Tocar agora', 'play']);
+    const choices = [
+      { label: isPlaylist ? '▶  Tocar playlist' : '▶  Tocar agora', action: 'play', default: !videoId },
+    ];
     if (videoId && typeof onAddToList === 'function') {
-      choices.push([isPlaylist ? '+  Adicionar este vídeo à lista' : '+  Adicionar à lista', 'add']);
+      choices.push({ label: isPlaylist ? '+  Adicionar este vídeo' : '+  Adicionar à lista', action: 'add', style: 'primary', default: true });
     }
-    choices.push(['Cancelar', 'cancel']);
+    choices.push({ label: 'Cancelar', action: 'cancel', style: 'cancel' });
 
-    const { response } = await dialog.showMessageBox(searchWindow, {
-      type: 'none',
-      title: 'DigoPLAY',
-      message: title || (isPlaylist ? 'Playlist selecionada' : 'Vídeo selecionado'),
+    const action = await showChooser(searchWindow, {
+      title: title || (isPlaylist ? 'Playlist selecionada' : 'Vídeo selecionado'),
       detail: isPlaylist
         ? 'Esse vídeo faz parte de uma playlist. Tocar a playlist inteira ou adicionar só este vídeo à "Minha lista"?'
         : 'Tocar agora ou adicionar à "Minha lista" e continuar pesquisando?',
-      buttons: choices.map((c) => c[0]),
-      defaultId: videoId ? 1 : 0,
-      cancelId: choices.length - 1,
-      noLink: true,
+      choices,
     });
     if (!searchWindow || searchWindow.isDestroyed()) return;
-    const action = choices[response] ? choices[response][1] : 'cancel';
 
     if (action === 'play') {
       searchWindow.close();
@@ -301,4 +354,5 @@ module.exports = {
   positionWindowNearTray,
   openSearchWindow,
   isSearchWindowOpen,
+  showChooser,
 };
