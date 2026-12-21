@@ -333,6 +333,25 @@ function sendControlCommand(command) {
   }
 }
 
+// Start with Windows: on by default on the first run of the installed app,
+// then the tray menu option decides. The app starts hidden in the tray.
+function isAutoStartEnabled() {
+  return app.isPackaged && app.getLoginItemSettings().openAtLogin;
+}
+
+function setAutoStart(enabled) {
+  if (!app.isPackaged) return;
+  app.setLoginItemSettings({ openAtLogin: Boolean(enabled) });
+}
+
+function setupAutoStart() {
+  if (!app.isPackaged) return;
+  const flagFile = path.join(app.getPath('userData'), 'autostart-configurado');
+  if (fs.existsSync(flagFile)) return;
+  setAutoStart(true);
+  try { fs.writeFileSync(flagFile, '1'); } catch { /* try again next start */ }
+}
+
 function updateTrayUI() {
   if (!tray) return;
 
@@ -355,6 +374,16 @@ function updateTrayUI() {
       click: () => sendControlCommand('next'),
     },
     { type: 'separator' },
+    {
+      label: 'Iniciar com o Windows',
+      type: 'checkbox',
+      checked: isAutoStartEnabled(),
+      enabled: app.isPackaged,
+      click: (item) => {
+        setAutoStart(item.checked);
+        updateTrayUI();
+      },
+    },
     {
       label: 'Verificar atualizações',
       click: async () => {
@@ -512,6 +541,8 @@ app.whenReady().then(async () => {
   registerIpcHandlers();
   createTray();
   setupAutoUpdater();
+  setupAutoStart();
+  updateTrayUI();
 
   playerWindow = createPlayerWindow(started.url);
 
