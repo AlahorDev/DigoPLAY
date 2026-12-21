@@ -8,6 +8,7 @@ const { autoUpdater } = require('electron-updater');
 const pkg = require('../../package.json');
 const { startStaticServer, AUDIO_MIME_TYPES } = require('./staticServer');
 const { loadState, saveState } = require('./store');
+const { fetchVideoTitle } = require('./ytTitle');
 const {
   createPlayerWindow,
   positionWindowNearTray,
@@ -431,12 +432,20 @@ function registerIpcHandlers() {
 
   ipcMain.handle('search:open', (_event, rawQuery) => {
     const query = typeof rawQuery === 'string' ? rawQuery.trim().slice(0, 200) : '';
-    openSearchWindow(query, (parsedMedia) => {
-      if (playerWindow && !playerWindow.isDestroyed()) {
-        playerWindow.webContents.send('media:selected', parsedMedia);
-        showPlayerWindow();
+    openSearchWindow(
+      query,
+      (parsedMedia) => {
+        if (playerWindow && !playerWindow.isDestroyed()) {
+          playerWindow.webContents.send('media:selected', parsedMedia);
+          showPlayerWindow();
+        }
+      },
+      (videoId, title) => {
+        if (playerWindow && !playerWindow.isDestroyed()) {
+          playerWindow.webContents.send('list:add', { videoId, title });
+        }
       }
-    });
+    );
     return true;
   });
 
@@ -509,35 +518,7 @@ function registerIpcHandlers() {
     setListOpen(playerWindow, Boolean(open));
   });
 
-  // Video title through YouTube's public oEmbed endpoint (no Data API, no key)
-  ipcMain.handle('yt:getTitle', (_event, videoId) => {
-    if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) return null;
-    const target = `https://www.youtube.com/watch?v=${videoId}`;
-    return new Promise((resolve) => {
-      const req = https.get(
-        {
-          hostname: 'www.youtube.com',
-          path: `/oembed?format=json&url=${encodeURIComponent(target)}`,
-          headers: { 'User-Agent': `DigoPLAY/${app.getVersion()}` },
-          timeout: 8000,
-        },
-        (res) => {
-          let body = '';
-          res.on('data', (chunk) => { if (body.length < 50000) body += chunk; });
-          res.on('end', () => {
-            try {
-              const title = res.statusCode === 200 ? JSON.parse(body).title : null;
-              resolve(typeof title === 'string' ? title.slice(0, 200) : null);
-            } catch {
-              resolve(null);
-            }
-          });
-        }
-      );
-      req.on('timeout', () => { req.destroy(); resolve(null); });
-      req.on('error', () => resolve(null));
-    });
-  });
+  ipcMain.handle('yt:getTitle', (_event, videoId) => fetchVideoTitle(videoId));
 
   ipcMain.on('window:hide', () => {
     hidePlayerWindow();

@@ -500,19 +500,29 @@
       listInput.select();
       return;
     }
-    if (state.queue.some((item) => item.videoId === parsed.videoId)) {
-      showFeedback('Esse vídeo já está na lista.');
+    if (addVideoToList(parsed.videoId)) {
+      listInput.value = '';
+    } else {
       listInput.select();
-      return;
     }
-
-    const nothingPlaying = !isPlaying && (state.mode === 'queue' ? state.queue.length === 0 : true);
-    addMedia({ type: 'video', videoId: parsed.videoId }, { playNow: nothingPlaying });
-    listInput.value = '';
     listInput.focus();
+  }
+
+  // Shared by the list field and the "Adicionar à lista" choice in the search window
+  function addVideoToList(videoId, title) {
+    if (state.queue.some((item) => item.videoId === videoId)) {
+      showFeedback('Esse vídeo já está na lista.');
+      return false;
+    }
+    const nothingPlaying = !isPlaying && (state.mode === 'queue' ? state.queue.length === 0 : true);
+    addMedia({ type: 'video', videoId }, { playNow: nothingPlaying });
+    const added = state.queue.find((item) => item.videoId === videoId);
+    if (added && title) added.title = title;
     renderQueue();
+    scheduleSave();
     showFeedback(`Vídeo adicionado à lista (${state.queue.length}).`);
-    fillVideoTitle(parsed.videoId);
+    if (!title) fillVideoTitle(videoId);
+    return true;
   }
 
   btnToggleList.addEventListener('click', () => setListOpen(!listOpen));
@@ -1072,6 +1082,10 @@
   });
 
   // IPC events from main process
+  window.miniPlayerAPI.onListAdd(({ videoId, title }) => {
+    addVideoToList(videoId, title);
+  });
+
   window.miniPlayerAPI.onMediaSelected((parsed) => {
     playFromTopBar(parsed);
   });

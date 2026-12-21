@@ -32,6 +32,19 @@ contextBridge.exposeInMainWorld('miniPlayerAPI', {
     return () => ipcRenderer.removeListener('update:status', listener);
   },
 
+  onListAdd: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, payload) => {
+      if (!payload || typeof payload.videoId !== 'string' || !/^[\w-]{11}$/.test(payload.videoId)) return;
+      callback({
+        videoId: payload.videoId,
+        title: typeof payload.title === 'string' ? payload.title.slice(0, 200) : null,
+      });
+    };
+    ipcRenderer.on('list:add', listener);
+    return () => ipcRenderer.removeListener('list:add', listener);
+  },
+
   onPlayerCommand: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const listener = (_event, command) => callback(command);

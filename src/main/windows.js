@@ -1,7 +1,8 @@
 'use strict';
 
 const path = require('path');
-const { BrowserWindow, screen, shell } = require('electron');
+const { BrowserWindow, screen, shell, dialog } = require('electron');
+const { fetchVideoTitle } = require('./ytTitle');
 const { parseYouTubeUrl } = require('./youtubeUrl');
 
 const PLAYER_WIDTH = 360;
@@ -149,7 +150,7 @@ function positionWindowNearTray(win, tray) {
  * @param {string} query
  * @param {(parsed: { type: 'video', videoId: string } | { type: 'playlist', playlistId: string, videoId: string | null }) => void} onMediaSelected
  */
-function openSearchWindow(query, onMediaSelected) {
+function openSearchWindow(query, onMediaSelected, onAddToList) {
   const cleanQuery = typeof query === 'string' ? query.trim().slice(0, 200) : '';
   const targetUrl = cleanQuery
     ? `https://www.youtube.com/results?search_query=${encodeURIComponent(cleanQuery)}`
@@ -180,22 +181,63 @@ function openSearchWindow(query, onMediaSelected) {
     },
   });
 
-  const handleCandidateUrl = (url, eventToPrevent) => {
+  // The search window never plays audio: the chosen video plays in DigoPLAY.
+  searchWindow.webContents.setAudioMuted(true);
+
+  const backToResults = () => {
+    if (!searchWindow || searchWindow.isDestroyed()) return;
+    const nav = searchWindow.webContents.navigationHistory;
+    const parsedHere = parseYouTubeUrl(searchWindow.webContents.getURL());
+    if (parsedHere && nav && nav.canGoBack()) nav.goBack();
+  };
+
+  // Clicking a video opens DigoPLAY's own floating chooser (nothing is injected
+  // into YouTube's page): play now, add to "Minha lista" and keep searching, or cancel.
+  const handleCandidateUrl = async (url, eventToPrevent) => {
     if (handledSelection) return;
     const parsed = parseYouTubeUrl(url);
-    if (parsed) {
-      handledSelection = true;
-      if (eventToPrevent) {
-        eventToPrevent.preventDefault();
-      }
-      if (searchWindow && !searchWindow.isDestroyed()) {
-        // Close immediately so audio does not start in the search window
-        searchWindow.close();
-      }
-      setTimeout(() => {
-        onMediaSelected(parsed);
-      }, 60);
+    if (!parsed) return;
+    handledSelection = true;
+    if (eventToPrevent) eventToPrevent.preventDefault();
+
+    const isPlaylist = parsed.type === 'playlist';
+    const videoId = parsed.videoId || null;
+    const title = videoId ? await fetchVideoTitle(videoId) : null;
+    if (!searchWindow || searchWindow.isDestroyed()) return;
+
+    // [label, action]
+    const choices = [];
+    if (isPlaylist) choices.push(['▶  Tocar playlist', 'play']);
+    else choices.push(['▶  Tocar agora', 'play']);
+    if (videoId && typeof onAddToList === 'function') {
+      choices.push([isPlaylist ? '+  Adicionar este vídeo à lista' : '+  Adicionar à lista', 'add']);
     }
+    choices.push(['Cancelar', 'cancel']);
+
+    const { response } = await dialog.showMessageBox(searchWindow, {
+      type: 'none',
+      title: 'DigoPLAY',
+      message: title || (isPlaylist ? 'Playlist selecionada' : 'Vídeo selecionado'),
+      detail: isPlaylist
+        ? 'Esse vídeo faz parte de uma playlist. Tocar a playlist inteira ou adicionar só este vídeo à "Minha lista"?'
+        : 'Tocar agora ou adicionar à "Minha lista" e continuar pesquisando?',
+      buttons: choices.map((c) => c[0]),
+      defaultId: videoId ? 1 : 0,
+      cancelId: choices.length - 1,
+      noLink: true,
+    });
+    if (!searchWindow || searchWindow.isDestroyed()) return;
+    const action = choices[response] ? choices[response][1] : 'cancel';
+
+    if (action === 'play') {
+      searchWindow.close();
+      setTimeout(() => onMediaSelected(parsed), 60);
+      return;
+    }
+    if (action === 'add') onAddToList(videoId, title);
+    backToResults();
+    // allow choosing the next video
+    setTimeout(() => { handledSelection = false; }, 400);
   };
 
   searchWindow.webContents.on('will-navigate', (event, url) => {
