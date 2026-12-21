@@ -48,7 +48,13 @@ call npm version %NEW_VER% --no-git-tag-version >nul
 if errorlevel 1 (echo [ERRO] Versao invalida: %NEW_VER% & goto :fim)
 for /f "delims=" %%v in ('node -p "require('./package.json').version"') do set "APP_VER=%%v"
 
-git add package.json package-lock.json
+rem Notas da versao: aparecem na Release do GitHub e no aviso de atualizacao do app
+if not exist "NOTAS.md" echo Melhorias e correcoes.> "NOTAS.md"
+echo.
+echo Abrindo NOTAS.md: revise as notas desta versao, salve e feche o Bloco de Notas.
+start /wait notepad "NOTAS.md"
+
+git add package.json package-lock.json NOTAS.md
 git commit -m "Versao v%APP_VER%"
 git tag "v%APP_VER%"
 if errorlevel 1 (echo [ERRO] A tag v%APP_VER% ja existe. Escolha outra versao. & goto :fim)

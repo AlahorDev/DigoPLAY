@@ -55,7 +55,24 @@ function sendUpdateStatus(message) {
   }
 }
 
-async function promptForUpdate(version, fromUserClick) {
+// Release notes come from the GitHub release body (NOTAS.md) as HTML or text.
+function releaseNotesText(updateInfo) {
+  let notes = updateInfo && updateInfo.releaseNotes;
+  if (Array.isArray(notes)) notes = notes.map((n) => (n && n.note) || '').join('\n');
+  if (typeof notes !== 'string') return '';
+  const text = notes
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|li|h\d)>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '• ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/[*#`]/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return text.length > 900 ? `${text.slice(0, 900)}...` : text;
+}
+
+async function promptForUpdate(version, fromUserClick, notes = '') {
   if (updatePromptOpen || updateDownloading) return;
   if (!fromUserClick && declinedVersion === version) return;
   updatePromptOpen = true;
@@ -65,7 +82,7 @@ async function promptForUpdate(version, fromUserClick) {
       type: 'question',
       title: 'DigoPLAY',
       message: `Nova versão v${version} disponível!`,
-      detail: 'Quer atualizar agora? O DigoPLAY vai baixar a atualização, fechar, instalar e abrir de novo sozinho.',
+      detail: `${notes ? `Novidades:\n\n${notes}\n\n` : ''}Quer atualizar agora? O DigoPLAY vai baixar a atualização, fechar, instalar e abrir de novo sozinho.`,
       buttons: ['Sim, atualizar', 'Não'],
       defaultId: 0,
       cancelId: 1,
@@ -122,7 +139,7 @@ function setupAutoUpdater() {
       const result = await autoUpdater.checkForUpdates();
       const version = result && result.updateInfo && result.updateInfo.version;
       if (version && compareSemver(version, app.getVersion()) > 0) {
-        promptForUpdate(version, false);
+        promptForUpdate(version, false, releaseNotesText(result.updateInfo));
       }
     } catch {
       // offline or no release yet
@@ -141,7 +158,7 @@ async function checkForUpdatesInstalled() {
     const result = await autoUpdater.checkForUpdates();
     const version = result && result.updateInfo && result.updateInfo.version;
     if (version && compareSemver(version, currentVersion) > 0) {
-      promptForUpdate(version, true);
+      promptForUpdate(version, true, releaseNotesText(result.updateInfo));
       return { status: 'available', currentVersion, latestVersion: version, message: `Nova versão v${version} disponível!` };
     }
     return { status: 'up-to-date', currentVersion, message: `Você já está na versão mais recente (v${currentVersion}).` };
