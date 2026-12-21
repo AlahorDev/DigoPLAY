@@ -20,9 +20,23 @@
     cover.src = 'logo.png';
   });
 
-  document.getElementById('btn-toggle').addEventListener('click', (event) => {
-    event.stopPropagation();
-    window.islandAPI.togglePlay();
-  });
+  // Waves: enough bars to reach from the cover to the end of the pill
+  const bars = document.getElementById('bars');
+  for (let i = 0; i < 22; i += 1) {
+    const bar = document.createElement('i');
+    bar.style.animationDuration = `${(0.55 + Math.random() * 0.5).toFixed(2)}s`;
+    bar.style.animationDelay = `-${(Math.random() * 0.8).toFixed(2)}s`;
+    bars.appendChild(bar);
+  }
+
+  const control = (id, command) => {
+    document.getElementById(id).addEventListener('click', (event) => {
+      event.stopPropagation();
+      window.islandAPI.command(command);
+    });
+  };
+  control('btn-prev', 'prev');
+  control('btn-toggle', 'togglePlay');
+  control('btn-next', 'next');
   pill.addEventListener('click', () => window.islandAPI.openPlayer());
 })();

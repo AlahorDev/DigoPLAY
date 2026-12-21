@@ -15,5 +15,7 @@ contextBridge.exposeInMainWorld('islandAPI', {
     });
   },
   openPlayer: () => ipcRenderer.send('island:open'),
-  togglePlay: () => ipcRenderer.send('island:togglePlay'),
+  command: (command) => {
+    if (['togglePlay', 'next', 'prev'].includes(command)) ipcRenderer.send('island:command', command);
+  },
 });

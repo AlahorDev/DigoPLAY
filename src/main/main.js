@@ -685,7 +685,9 @@ function registerIpcHandlers() {
     showIsland();
   });
   ipcMain.on('island:open', () => showPlayerWindow());
-  ipcMain.on('island:togglePlay', () => sendControlCommand('togglePlay'));
+  ipcMain.on('island:command', (_event, command) => {
+    if (['togglePlay', 'next', 'prev'].includes(command)) sendControlCommand(command);
+  });
   ipcMain.handle('island:getEnabled', () => isIslandEnabled());
   ipcMain.handle('island:setEnabled', (_event, enabled) => setIslandEnabled(enabled));
 

@@ -349,7 +349,7 @@ function setListOpen(win, open) {
 }
 
 // "Ilha" (estilo Dynamic Island): pílula fixa no topo, no meio da tela
-const ISLAND_WIDTH = 150;
+const ISLAND_WIDTH = 220;
 const ISLAND_HEIGHT = 54;
 
 function createIslandWindow() {
