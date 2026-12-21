@@ -348,7 +348,51 @@ function setListOpen(win, open) {
   win.setShape(roundedShape(PLAYER_WIDTH, height, CARD_INSET, CARD_RADIUS));
 }
 
+// "Ilha" (estilo Dynamic Island): pílula fixa no topo, no meio da tela
+const ISLAND_WIDTH = 150;
+const ISLAND_HEIGHT = 54;
+
+function createIslandWindow() {
+  const { workArea } = screen.getPrimaryDisplay();
+  const win = new BrowserWindow({
+    width: ISLAND_WIDTH,
+    height: ISLAND_HEIGHT,
+    x: Math.round(workArea.x + (workArea.width - ISLAND_WIDTH) / 2),
+    y: workArea.y + 4,
+    show: false,
+    frame: false,
+    transparent: true,
+    thickFrame: false,
+    roundedCorners: false,
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    focusable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    backgroundColor: '#00000000',
+    title: 'DigoPLAY',
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+      preload: path.join(__dirname, '../preload/islandPreload.js'),
+    },
+  });
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setShape(roundedShape(ISLAND_WIDTH, ISLAND_HEIGHT, 6, (ISLAND_HEIGHT - 12) / 2));
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.loadFile(path.join(__dirname, '../renderer/island.html'));
+  return win;
+}
+
 module.exports = {
+  createIslandWindow,
   createPlayerWindow,
   setListOpen,
   positionWindowNearTray,

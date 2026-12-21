@@ -1074,3 +1074,8 @@ input:focus-visible {
   opacity: 0.6;
   cursor: default;
 }
+
+/* Botão da ilha (liga/desliga) */
+.island-btn.active {
+  color: var(--accent-hover);
+}

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self' https://i.ytimg.com" />
+  <title>DigoPLAY</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      user-select: none;
+      font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+    }
+    .pill {
+      position: absolute;
+      inset: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px 0 5px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background:
+        radial-gradient(circle at 10% 50%, rgba(239, 59, 76, 0.32) 0%, transparent 55%),
+        radial-gradient(circle at 92% 50%, rgba(56, 128, 255, 0.16) 0%, transparent 55%),
+        linear-gradient(160deg, #161a28 0%, #0b0d14 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      cursor: pointer;
+      transition: border-color 150ms;
+      animation: pop 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    @keyframes pop { from { transform: scaleX(0.7); opacity: 0; } to { transform: none; opacity: 1; } }
+    .pill:hover { border-color: rgba(255, 84, 101, 0.6); }
+    .cover {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      object-fit: cover;
+      background: #1b2030;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.5);
+      flex-shrink: 0;
+    }
+    .cover.logo { object-fit: contain; padding: 4px; }
+    .right {
+      position: relative;
+      width: 44px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+    }
+    .bars {
+      display: flex;
+      align-items: center;
+      gap: 2.5px;
+      height: 22px;
+      transition: opacity 150ms;
+    }
+    .bars i {
+      display: block;
+      width: 3px;
+      height: 100%;
+      border-radius: 2px;
+      background: linear-gradient(180deg, #ff6b7a 0%, #ef3b4c 100%);
+      box-shadow: 0 0 6px rgba(239, 59, 76, 0.55);
+      transform: scaleY(0.25);
+      animation: wave 0.9s ease-in-out infinite;
+      animation-play-state: paused;
+    }
+    .bars i:nth-child(1) { animation-duration: 0.82s; animation-delay: -0.2s; }
+    .bars i:nth-child(2) { animation-duration: 0.64s; animation-delay: -0.5s; }
+    .bars i:nth-child(3) { animation-duration: 0.95s; animation-delay: -0.1s; }
+    .bars i:nth-child(4) { animation-duration: 0.71s; animation-delay: -0.35s; }
+    .bars i:nth-child(5) { animation-duration: 0.88s; animation-delay: -0.6s; }
+    .bars i:nth-child(6) { animation-duration: 0.6s; animation-delay: -0.25s; }
+    .bars i:nth-child(7) { animation-duration: 0.78s; animation-delay: -0.45s; }
+    @keyframes wave {
+      0%, 100% { transform: scaleY(0.25); }
+      50% { transform: scaleY(1); }
+    }
+    .playing .bars i { animation-play-state: running; }
+    .toggle {
+      position: absolute;
+      right: 8px;
+      top: -1px;
+      width: 24px;
+      height: 24px;
+      border: 0;
+      border-radius: 50%;
+      background: linear-gradient(180deg, #ff5465 0%, #ef3b4c 100%);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      opacity: 0;
+      transform: scale(0.7);
+      transition: opacity 150ms, transform 150ms;
+      box-shadow: 0 2px 10px rgba(239, 59, 76, 0.5);
+    }
+    .pill:hover .toggle { opacity: 1; transform: none; }
+    .pill:hover .bars { opacity: 0.25; }
+    .icon-pause { display: none; }
+    .playing .icon-pause { display: block; }
+    .playing .icon-play { display: none; }
+  </style>
+</head>
+<body>
+  <div class="pill" id="pill">
+    <img class="cover logo" id="cover" src="logo.png" alt="" />
+    <div class="right">
+      <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <button class="toggle" id="btn-toggle" type="button" title="Tocar / Pausar">
+        <svg class="icon-play" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"></path></svg>
+        <svg class="icon-pause" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"></path></svg>
+      </button>
+    </div>
+  </div>
+  <script src="island.js"></script>
+</body>
+</html>

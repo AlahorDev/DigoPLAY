@@ -15,6 +15,7 @@ const {
   openSearchWindow,
   isSearchWindowOpen,
   setListOpen,
+  createIslandWindow,
 } = require('./windows');
 
 // Allow smooth playback transitions & tray play/pause even while window is hidden
@@ -394,9 +395,62 @@ function scanAudioFolder(folderPath) {
 let playerStatus = {
   title: 'Nenhuma música tocando',
   isPlaying: false,
+  videoId: null,
 };
 
+// ---------- Ilha (estilo Dynamic Island) ----------
+let islandWindow = null;
+
+function islandFile() {
+  return path.join(app.getPath('userData'), 'ilha.json');
+}
+
+function isIslandEnabled() {
+  try {
+    return JSON.parse(fs.readFileSync(islandFile(), 'utf8')).enabled !== false;
+  } catch {
+    return true;
+  }
+}
+
+function setIslandEnabled(enabled) {
+  try {
+    fs.writeFileSync(islandFile(), JSON.stringify({ enabled: Boolean(enabled) }));
+  } catch {
+    // ignore
+  }
+  if (!enabled) hideIsland();
+  return isIslandEnabled();
+}
+
+function sendIslandState() {
+  if (islandWindow && !islandWindow.isDestroyed()) {
+    islandWindow.webContents.send('island:state', playerStatus);
+  }
+}
+
+function showIsland() {
+  if (!isIslandEnabled() || isQuitting) return;
+  const hasMedia = playerStatus.videoId || (playerStatus.title && playerStatus.title !== 'Nenhuma música tocando');
+  if (!hasMedia) return;
+  if (!islandWindow || islandWindow.isDestroyed()) {
+    islandWindow = createIslandWindow();
+    islandWindow.on('closed', () => { islandWindow = null; });
+    islandWindow.webContents.on('did-finish-load', sendIslandState);
+  } else {
+    sendIslandState();
+  }
+  islandWindow.showInactive();
+}
+
+function hideIsland() {
+  if (islandWindow && !islandWindow.isDestroyed() && islandWindow.isVisible()) {
+    islandWindow.hide();
+  }
+}
+
 function showPlayerWindow() {
+  hideIsland();
   if (!playerWindow || playerWindow.isDestroyed() || !tray) return;
   positionWindowNearTray(playerWindow, tray);
   playerWindow.show();
@@ -625,6 +679,16 @@ function registerIpcHandlers() {
     hidePlayerWindow();
   });
 
+  // "–" button: hide the player and show the island at the top of the screen
+  ipcMain.on('window:minimize', () => {
+    hidePlayerWindow();
+    showIsland();
+  });
+  ipcMain.on('island:open', () => showPlayerWindow());
+  ipcMain.on('island:togglePlay', () => sendControlCommand('togglePlay'));
+  ipcMain.handle('island:getEnabled', () => isIslandEnabled());
+  ipcMain.handle('island:setEnabled', (_event, enabled) => setIslandEnabled(enabled));
+
   ipcMain.on('window:setPinned', (_event, pinned) => {
     // The window is always-on-top from creation. Calling setAlwaysOnTop again on a
     // transparent window makes Windows 10 draw its native title bar behind it.
@@ -637,10 +701,15 @@ function registerIpcHandlers() {
       ? rawStatus.title.trim().slice(0, 120)
       : 'Nenhuma música tocando';
     const isPlaying = Boolean(rawStatus.isPlaying);
+    const videoId = typeof rawStatus.videoId === 'string' && /^[\w-]{11}$/.test(rawStatus.videoId)
+      ? rawStatus.videoId
+      : null;
 
-    if (playerStatus.title !== title || playerStatus.isPlaying !== isPlaying) {
-      playerStatus = { title, isPlaying };
-      updateTrayUI();
+    if (playerStatus.title !== title || playerStatus.isPlaying !== isPlaying || playerStatus.videoId !== videoId) {
+      const trayChanged = playerStatus.title !== title || playerStatus.isPlaying !== isPlaying;
+      playerStatus = { title, isPlaying, videoId };
+      if (trayChanged) updateTrayUI();
+      sendIslandState();
     }
   });
 }

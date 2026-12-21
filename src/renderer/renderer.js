@@ -222,6 +222,20 @@
     return null;
   }
 
+  // Video on screen (for the island's cover); null for local music
+  function currentVideoId() {
+    if (state.mode === 'local') return null;
+    try {
+      const data = playerReady && ytPlayer && ytPlayer.getVideoData ? ytPlayer.getVideoData() : null;
+      if (data && data.video_id) return data.video_id;
+    } catch {
+      // ignore
+    }
+    if (state.mode === 'single') return state.singleVideoId || null;
+    if (state.mode === 'queue' && state.queue[state.currentIndex]) return state.queue[state.currentIndex].videoId;
+    return null;
+  }
+
   function updatePlayButtonUI() {
     const active = hasActiveMedia();
     btnPrev.disabled = !active;
@@ -246,6 +260,7 @@
     window.miniPlayerAPI.reportStatus({
       title: currentTitle,
       isPlaying,
+      videoId: currentVideoId(),
     });
   }
 
@@ -406,6 +421,7 @@
     window.miniPlayerAPI.reportStatus({
       title: currentTitle,
       isPlaying,
+      videoId: currentVideoId(),
     });
   }
 
@@ -1028,7 +1044,23 @@
   }
 
   btnHide.addEventListener('click', () => {
-    window.miniPlayerAPI.hideWindow();
+    window.miniPlayerAPI.minimizeToIsland();
+  });
+
+  // Island on/off
+  const btnIsland = document.getElementById('btn-island');
+  function renderIslandButton(enabled) {
+    btnIsland.classList.toggle('active', enabled);
+    btnIsland.setAttribute('aria-pressed', String(enabled));
+    btnIsland.title = enabled
+      ? 'Ilha ligada: ao minimizar (–), o DigoPLAY vira uma pílula no topo da tela. Clique para desligar.'
+      : 'Ilha desligada. Clique para ligar a pílula no topo da tela ao minimizar (–).';
+  }
+  window.miniPlayerAPI.getIslandEnabled().then(renderIslandButton).catch(() => {});
+  btnIsland.addEventListener('click', async () => {
+    const enabled = await window.miniPlayerAPI.setIslandEnabled(!btnIsland.classList.contains('active'));
+    renderIslandButton(enabled);
+    showFeedback(enabled ? 'Ilha ligada: aparece no topo da tela ao minimizar.' : 'Ilha desligada.', 2500);
   });
 
   btnEmptySearch.addEventListener('click', () => {
