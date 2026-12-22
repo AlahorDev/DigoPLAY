@@ -1,6 +1,5 @@
 /* DigoPLAY — Glassmorphism Dark Theme (Vidro Fosco + Bordas Arredondadas) */
 :root {
-  --surface-0: #0a0c12;
   --glass-bg: rgba(255, 255, 255, 0.055);
   --glass-bg-strong: rgba(255, 255, 255, 0.085);
   --glass-hover: rgba(255, 255, 255, 0.13);
