@@ -1,0 +1,14 @@
+{
+  "identifier": "player",
+  "windows": ["player"],
+  "local": false,
+  "remote": { "urls": ["http://localhost:*"] },
+  "permissions": [
+    "allow-state-load", "allow-state-save", "allow-search-open", "allow-pick-folder",
+    "allow-load-saved-folder", "allow-check-updates", "allow-open-release-url",
+    "allow-window-hide", "allow-window-minimize", "allow-island-get-enabled",
+    "allow-island-set-enabled", "allow-drag-start", "allow-set-list-open",
+    "allow-get-title", "allow-set-pinned", "allow-report-status", "allow-notes-get",
+    "allow-notes-mark-read", "allow-install-update"
+  ]
+}

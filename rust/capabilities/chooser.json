@@ -1,0 +1,7 @@
+{
+  "identifier": "chooser",
+  "windows": ["chooser"],
+  "local": false,
+  "remote": { "urls": ["http://localhost:*"] },
+  "permissions": ["allow-chooser-choose"]
+}

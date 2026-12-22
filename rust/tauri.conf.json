@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "DigoPLAY",
+  "identifier": "com.alahorlab.digoplay",
+  "build": { "frontendDist": "./ui" },
+  "app": { "windows": [], "security": { "csp": null } },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Alahor Lab",
+    "copyright": "Copyright © 2026 Alahor Lab",
+    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser", "languages": ["PortugueseBR"] }
+    }
+  }
+}

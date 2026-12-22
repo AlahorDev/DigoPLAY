@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' https://i.ytimg.com" />
+  <title>DigoPLAY</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      user-select: none;
+      font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+    }
+    .pill {
+      position: absolute;
+      inset: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px 0 5px;
+      border-radius: 999px;
+      /* Solid black, like the iPhone's Dynamic Island */
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: #000;
+      box-shadow: none;
+      cursor: pointer;
+      transition: border-color 150ms;
+      animation: pop 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    @keyframes pop { from { transform: scaleX(0.7); opacity: 0; } to { transform: none; opacity: 1; } }
+    .pill:hover { border-color: rgba(255, 84, 101, 0.6); }
+    .cover {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      object-fit: cover;
+      background: #1b2030;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.5);
+      flex-shrink: 0;
+    }
+    .cover.logo { object-fit: contain; padding: 4px; }
+    .right {
+      position: relative;
+      flex: 1;
+      height: 24px;
+      margin-left: 9px;
+      display: flex;
+      align-items: center;
+    }
+    /* Waves fill the whole space from the cover to the end of the pill */
+    .bars {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 22px;
+      transition: opacity 150ms;
+    }
+    .bars i {
+      display: block;
+      width: 3px;
+      height: 100%;
+      border-radius: 2px;
+      background: linear-gradient(180deg, #ff6b7a 0%, #ef3b4c 100%);
+      box-shadow: 0 0 6px rgba(239, 59, 76, 0.55);
+      transform: scaleY(0.22);
+      animation: wave 0.8s ease-in-out infinite;
+      animation-play-state: paused;
+    }
+    @keyframes wave {
+      0%, 100% { transform: scaleY(0.22); }
+      50% { transform: scaleY(1); }
+    }
+    .playing .bars i { animation-play-state: running; }
+    /* Real sound: bars follow the music, no fixed animation */
+    .live .bars i { animation: none; transition: none; }
+    /* Controls: appear over the waves when the mouse is on the pill */
+    .controls {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 150ms;
+    }
+    .pill:hover .controls { opacity: 1; pointer-events: auto; }
+    .pill:hover .bars { opacity: 0.18; }
+    .ctrl {
+      width: 24px;
+      height: 24px;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: #f6f8fc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 150ms, transform 100ms;
+    }
+    .ctrl:hover { background: rgba(255, 255, 255, 0.14); }
+    .ctrl:active { transform: scale(0.9); }
+    .ctrl.main {
+      width: 28px;
+      height: 28px;
+      background: linear-gradient(180deg, #ff5465 0%, #ef3b4c 100%);
+      box-shadow: 0 2px 10px rgba(239, 59, 76, 0.5);
+    }
+    .ctrl.main:hover { filter: brightness(1.1); background: linear-gradient(180deg, #ff5465 0%, #ef3b4c 100%); }
+    .icon-pause { display: none; }
+    .playing .icon-pause { display: block; }
+    .playing .icon-play { display: none; }
+  </style>
+</head>
+<body>
+  <div class="pill" id="pill">
+    <img class="cover logo" id="cover" src="logo.png" alt="" />
+    <div class="right">
+      <div class="bars" id="bars" aria-hidden="true"></div>
+      <div class="controls">
+        <button class="ctrl" id="btn-prev" type="button" title="Anterior">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"></path></svg>
+        </button>
+        <button class="ctrl main" id="btn-toggle" type="button" title="Tocar / Pausar">
+          <svg class="icon-play" viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M8 5v14l11-7z"></path></svg>
+          <svg class="icon-pause" viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"></path></svg>
+        </button>
+        <button class="ctrl" id="btn-next" type="button" title="Próxima">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M15.5 5H18v14h-2.5zM4 5l10.5 7L4 19z"></path></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+  <script src="island.js"></script>
+</body>
+</html>

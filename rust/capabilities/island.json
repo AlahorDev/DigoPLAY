@@ -1,0 +1,7 @@
+{
+  "identifier": "island",
+  "windows": ["island"],
+  "local": false,
+  "remote": { "urls": ["http://localhost:*"] },
+  "permissions": ["allow-island-ready", "allow-island-open", "allow-island-command"]
+}
