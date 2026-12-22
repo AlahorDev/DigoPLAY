@@ -40,11 +40,14 @@ set /p "MAKE_RELEASE=Lancar nova versao com instalador .exe? (S/N, Enter = S): "
 if "%MAKE_RELEASE%"=="" set "MAKE_RELEASE=S"
 if /i not "%MAKE_RELEASE%"=="S" goto :enviar
 
+rem Versao atual ainda nao lancada: Enter lanca ela mesma; senao sobe automatico
+set "DEFAULT_VER=patch"
+git rev-parse -q --verify "refs/tags/v%APP_VER%" >nul 2>&1 || set "DEFAULT_VER=%APP_VER%"
 set "NEW_VER="
-set /p "NEW_VER=Nova versao (ex: 1.0.1) ou Enter para subir automatico: "
-if "%NEW_VER%"=="" set "NEW_VER=patch"
+set /p "NEW_VER=Nova versao (ex: 2.0.1) ou Enter para automatico [%DEFAULT_VER%]: "
+if "%NEW_VER%"=="" set "NEW_VER=%DEFAULT_VER%"
 
-call npm version %NEW_VER% --no-git-tag-version >nul
+call npm version %NEW_VER% --no-git-tag-version --allow-same-version >nul
 if errorlevel 1 (echo [ERRO] Versao invalida: %NEW_VER% & goto :fim)
 for /f "delims=" %%v in ('node -p "require('./package.json').version"') do set "APP_VER=%%v"
 

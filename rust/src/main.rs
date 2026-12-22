@@ -171,13 +171,12 @@ async fn get_title(video_id: String) -> Option<String> {
 
 #[tauri::command]
 fn window_hide(handle: AppHandle) {
-    win::hide_player(&handle);
+    win::hide_to_island(&handle);
 }
 
 #[tauri::command]
-async fn window_minimize(handle: AppHandle) {
-    win::hide_player(&handle);
-    win::show_island(&handle);
+fn window_minimize(handle: AppHandle) {
+    win::hide_to_island(&handle);
 }
 
 #[tauri::command]
@@ -440,6 +439,16 @@ fn set_autostart(on: bool) {
     }
 }
 
+/// "Iniciar com o Windows" as it was in the Electron version (None = never used),
+/// removing its entry, which would point to a program that no longer exists.
+fn old_autostart_choice() -> Option<bool> {
+    let old = PathBuf::from(std::env::var_os("APPDATA")?).join("digoplay").join("autostart-configurado");
+    let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .open_subkey_with_flags(RUN_KEY, winreg::enums::KEY_READ | winreg::enums::KEY_WRITE).ok()?;
+    let had = key.delete_value("electron.app.DigoPLAY").is_ok();
+    (had || old.exists()).then_some(had)
+}
+
 // ---------- Tray ----------
 
 fn create_tray(handle: &AppHandle) -> tauri::Result<()> {
@@ -525,7 +534,7 @@ fn main() {
             // On by default the first time the installed app runs
             let flag = dir.join("autostart-configurado");
             if is_installed() && !flag.exists() {
-                set_autostart(true);
+                set_autostart(old_autostart_choice().unwrap_or(true));
                 let _ = std::fs::write(flag, "1");
             }
             create_tray(&handle)?;

@@ -1,16 +1,22 @@
-💌 Uma cartinha pra você que usa o DigoPLAY
+🦀 DigoPLAY 2.0: agora feito em Rust!
 
-Essa atualização nasceu de vocês. Cada ideia que chega nos comentários vira código aqui, e é isso que faz o DigoPLAY crescer de verdade. Obrigado por usar, testar e sugerir!
+O DigoPLAY foi refeito por dentro. O visual e as funções são os mesmos que você já conhece, só que agora ele é muito mais leve.
 
-🏝️ Novo: Ilha no topo da tela
-Aperte o – e o DigoPLAY vira uma pílula preta no topo da tela, com a capa da música e barrinhas que pulam no ritmo da batida. Passe o mouse para voltar, pausar ou avançar. Clique nela para abrir o player. Dá para ligar e desligar no botão ao lado do –.
-💙 Ideia do John, mais conhecido como Baiano. Valeu, Baiano!
+⚡ O que você ganha
+• Instalador: de 86 MB para 3 MB
+• Espaço no PC: de 287 MB para 12 MB
+• Atualizações bem mais rápidas de baixar
 
-📋 Novo: "Minha lista"
-Cole links do YouTube e monte a sua lista, um vídeo por vez. Na busca, ao clicar num vídeo, escolha entre tocar agora ou adicionar à lista.
-💙 Ideia da @ValériaJoga, lá dos comentários do YouTube. Obrigado, Valéria!
+🤔 Por que ficou tão leve?
+Antes, o DigoPLAY carregava um navegador inteiro dentro dele. Agora ele usa o que já vem no Windows, e o resto foi reescrito em Rust, uma linguagem conhecida por ser rápida e segura.
 
-🔔 Novo: sininho de novidades
-Quando chega atualização ou nota nova, aparece um número vermelho no sininho. É só clicar para ler.
+🏝️ Ilha
+Agora ela aparece sempre que o player se esconde, inclusive quando você clica fora dele, e não só no botão –.
+As barrinhas que seguem a batida agora são calculadas direto pelo programa, em Rust. E a capa não é mais copiada para a área de trabalho se você arrastar sem querer.
 
-Tem uma ideia também? Deixa nos comentários. A próxima atualização pode ter o seu nome aqui! 🚀
+📋 Suas músicas continuam aqui
+A sua lista, o volume e a pasta de músicas vêm junto da versão antiga. Você não precisa fazer nada.
+
+💙 Obrigado a todo mundo que usa, testa e manda ideia, em especial ao John (Baiano) e à @ValériaJoga.
+
+Achou algum problema ou tem uma ideia? Conta nos comentários! 🚀

@@ -22,21 +22,31 @@ jobs:
         with:
           node-version: 20
           cache: npm
+          cache-dependency-path: rust/package-lock.json
 
       - name: Install dependencies
+        working-directory: rust
         run: npm ci
 
+      - name: Test
+        working-directory: rust
+        run: cargo test --locked
+
       - name: Build Windows installer (.exe)
-        run: npm run dist
+        working-directory: rust
+        run: npm run build
+
+      - name: Prepare release files
+        run: node rust/scripts/release.js
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           body_path: NOTAS.md
+          fail_on_unmatched_files: true
           files: |
-            dist/*.exe
-            dist/*.blockmap
-            dist/latest.yml
+            rust/target/publicar/*.exe
+            rust/target/publicar/latest.yml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

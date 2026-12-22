@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use std::{io::{Read, Write}, path::PathBuf, time::Duration};
 
 pub const REPO: &str = "AlahorDev/DigoPLAY";
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = env!("DIGOPLAY_VERSION");
 
 pub enum NetError {
     Status(u16),

@@ -117,7 +117,7 @@ pub fn create_player(handle: &AppHandle) -> tauri::Result<()> {
     win.on_window_event(move |event| match event {
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
-            hide_player(&h);
+            hide_to_island(&h);
         }
         WindowEvent::ScaleFactorChanged { .. } => {
             if let Some(w) = player(&h) {
@@ -137,7 +137,7 @@ pub fn create_player(handle: &AppHandle) -> tauri::Result<()> {
                 if unsafe { GetAncestor(GetForegroundWindow(), GA_ROOT) } == hwnd {
                     a.clear_blur();
                 } else if !a.pinned.load(SeqCst) && !a.dialog_open.load(SeqCst) {
-                    hide_player(&h);
+                    hide_to_island(&h);
                 }
             });
         }
@@ -150,10 +150,17 @@ fn player_height(handle: &AppHandle) -> f64 {
     PLAYER_H + if app(handle).list_open.load(SeqCst) { LIST_EXTRA } else { 0.0 }
 }
 
-pub fn hide_player(handle: &AppHandle) {
+/// Hides the player, however that was asked, and leaves the island in its place.
+pub fn hide_to_island(handle: &AppHandle) {
     if let Some(w) = player(handle) {
         let _ = w.hide();
     }
+    let handle = handle.clone();
+    std::thread::spawn(move || show_island(&handle));
+}
+
+fn player_visible(handle: &AppHandle) -> bool {
+    player(handle).is_some_and(|w| w.is_visible().unwrap_or(false))
 }
 
 pub fn show_player(handle: &AppHandle) {
@@ -169,9 +176,10 @@ pub fn toggle_player(handle: &AppHandle) {
     if app(handle).blurred_within(Duration::from_millis(220)) {
         return;
     }
-    match player(handle).map(|w| w.is_visible().unwrap_or(false)) {
-        Some(true) => hide_player(handle),
-        _ => show_player(handle),
+    if player_visible(handle) {
+        hide_to_island(handle);
+    } else {
+        show_player(handle);
     }
 }
 
@@ -232,9 +240,9 @@ pub fn set_list_open(handle: &AppHandle, open: bool) {
 // ---------- Island ----------
 
 /// Do not call on the main thread (creating a window there would block).
-pub fn show_island(handle: &AppHandle) {
+fn show_island(handle: &AppHandle) {
     let a = app(handle);
-    if !a.island_enabled() || !a.status.lock().unwrap().has_media() {
+    if player_visible(handle) || !a.island_enabled() || !a.status.lock().unwrap().has_media() {
         return;
     }
     let win = match handle.get_webview_window("island") {
@@ -263,6 +271,9 @@ pub fn show_island(handle: &AppHandle) {
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
         }
         a.island_visible.store(true, SeqCst);
+    }
+    if player_visible(handle) {
+        return hide_island(handle); // reopened in the meantime
     }
     a.sync_island(handle);
 }

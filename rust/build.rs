@@ -9,6 +9,11 @@ const COMMANDS: &[&str] = &[
 ];
 
 fn main() {
+    // The version lives in the root package.json (Publicar no GitHub.bat changes it)
+    println!("cargo:rerun-if-changed=../package.json");
+    let package = std::fs::read_to_string("../package.json").expect("package.json");
+    let version = package.split("\"version\": \"").nth(1).and_then(|s| s.split('"').next()).expect("version");
+    println!("cargo:rustc-env=DIGOPLAY_VERSION={version}");
     println!("cargo:rerun-if-changed=ui");
     tauri_build::try_build(
         tauri_build::Attributes::new()
