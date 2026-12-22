@@ -1,6 +1,8 @@
 // Gives the screens the same APIs they had in the Electron version.
 (() => {
   if (window.top !== window) return;
+  // Covers and logos can't be dragged out of the window (it would copy the image)
+  window.addEventListener('dragstart', (event) => event.preventDefault(), true);
   const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
   const send = (cmd, args) => { invoke(cmd, args).catch(() => {}); };
   const listeners = {};
